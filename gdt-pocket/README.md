@@ -1,0 +1,84 @@
+# GDT Pocket — companion app per giochi da tavolo
+
+App web per giocare con mazzi di carte, dadi, punteggi e regolamenti dal computer o dallo smartphone, con un **CMS** per preparare i contenuti di ogni gioco e **stanze multigiocatore** in cui ognuno partecipa dal proprio telefono.
+
+| Cartella | Cosa contiene |
+|---|---|
+| `public/` | L'app per i giocatori (`/`) e il CMS (`/admin/`) |
+| `server/` | Il server: salva i dati, gestisce le partite e le stanze in tempo reale |
+| `tests/` | Test automatici del motore di gioco |
+| `data/` | Creata al primo avvio: contenuti (`db.json`) e file caricati (`uploads/`). **Non è nel repository**: va salvata con i backup |
+
+## Avviare l'app
+
+Serve **Node.js** 18 o successivo (https://nodejs.org, versione “LTS”).
+
+1. Apri il Terminale nella cartella `gdt-pocket`.
+2. Solo la prima volta, se vuoi la ricerca AI: `npm install`
+3. Avvia: `node server/server.js` (oppure `npm start`)
+4. Al primo avvio il Terminale mostra utente e password del CMS: **annotala**, non verrà più mostrata (puoi cambiarla dal CMS in *Impostazioni*).
+5. Apri nel browser:
+   - app: **http://localhost:8080/**
+   - CMS: **http://localhost:8080/admin/**
+
+**Dal telefono:** stessa rete Wi-Fi del computer, poi apri l'indirizzo mostrato alla riga *Dal telefono* (es. `http://192.168.1.23:8080/`).
+
+Opzioni (variabili d'ambiente, tutte facoltative):
+
+| Variabile | A cosa serve |
+|---|---|
+| `PORT` | Porta del server (predefinita `8080`) |
+| `ANTHROPIC_API_KEY` | Attiva le risposte AI con ricerca online (vedi sotto) |
+| `PUBLIC_URL` | Indirizzo pubblico usato nei QR code delle stanze, es. `https://gdt.miosito.it` |
+| `GDT_ADMIN_PASSWORD` | Password del CMS da usare al primo avvio invece di quella casuale |
+| `GDT_DATA_DIR` | Cartella dei dati (predefinita `data/`) |
+
+Esempio: `ANTHROPIC_API_KEY=sk-ant-... PUBLIC_URL=https://gdt.miosito.it node server/server.js`
+
+## Cosa si fa nel CMS
+
+- **Giochi:** nome, copertina, descrizione, giocatori, durata, età, editore, ordine in home. Si possono creare più giochi e duplicarli.
+- **Mazzi:** carichi il retro e **trascini tutte le immagini delle carte insieme**. Il nome del file diventa il nome della carta; `goblin x3.png` crea 3 copie. Puoi riordinare, rinominare, sostituire immagini e scegliere il formato (verticale, orizzontale, quadrato).
+- **Dadi:** carichi un'immagine per ogni faccia (anche tutte insieme) con un'etichetta; oppure crei al volo un dado numerico (D6, D20…).
+- **Manuali:** trascini PDF o JPG anche in blocco. Il testo dei PDF viene indicizzato per la ricerca; più immagini possono diventare un unico manuale (una immagine per pagina). Con la chiave AI attiva, anche le immagini e i PDF scansionati vengono trascritti. Il testo indicizzato si può correggere a mano.
+- **Regole stanze:** le regole con cui parte ogni stanza multigiocatore:
+  - per ogni mazzo: condiviso da tutti, **uno per squadra** o solo del master; carte pescate visibili a tutti o **solo a chi le pesca**;
+  - dadi attivi e chi può lanciarli;
+  - chi può modificare i punteggi, creare squadre, inviare messaggi; gestione dei turni; visibilità di classifica e manuali.
+- **Stanze:** elenco delle stanze create, con la possibilità di eliminarle (quelle inattive da 30 giorni si cancellano da sole).
+- **Impostazioni:** stato della ricerca AI, credenziali, backup dei contenuti.
+
+## Cosa si fa nell'app
+
+- **Home:** scegli il gioco oppure inserisci il codice di una stanza.
+- **Tavolo:** per ogni mazzo *Pesca 1* o *Pesca N*, *Mescola*, *Rimescola scarti* (gli scarti tornano nel mazzo), *Ricomincia* (tutte le carte tornano nel mazzo, mescolate). Le carte pescate si ingrandiscono, si scartano o si rimettono in cima. Tocca la pila degli scarti per sfogliarli. Ogni dado si lancia con un'animazione e mostra la faccia uscita; *Lancia tutti* li lancia insieme.
+- **Punteggi:** squadre e giocatori, punteggi con −5/−1/+1/+5 o scrivendo il valore, classifica, turni con round. Nella partita locale puoi scegliere a nome di chi vengono registrate le azioni.
+- **Regole:** apri i manuali (anche sul telefono, pagina per pagina) e fai una domanda. La ricerca trova le pagine pertinenti; con la chiave AI risponde citando il manuale e, se nei manuali non c'è la risposta, **cerca online** e riporta le fonti. Senza chiave propone link per cercare su Google e BoardGameGeek.
+- **Cronologia:** tutte le azioni con data e ora (pescate con le miniature delle carte nell'ordine di pesca, lanci, punteggi, turni, messaggi), con filtri e ricerca. Puoi aggiungere note.
+
+### Stanze multigiocatore
+
+1. Dalla schermata del gioco premi **Crea stanza multigiocatore**: diventi il **master**.
+2. Premi **Invita giocatori**: compaiono codice e **QR code**.
+3. Ognuno, dal proprio smartphone, inquadra il QR o inserisce il codice, scrive il proprio nome, sceglie o crea la squadra e i suoi giocatori.
+4. Tutto si aggiorna in tempo reale su tutti i dispositivi. Le notifiche avvisano di pescate, lanci, punteggi e di chi è il turno (con vibrazione per chi deve giocare).
+5. Il master ha gli strumenti per: passare il turno, inviare **notifiche** a tutti o a una squadra, cambiare le regole della stanza, azzerare la partita, chiudere la stanza. Il master vede sempre tutte le carte.
+
+## Ricerca AI
+
+Usa le API di Claude (modello `claude-opus-5-5`, impostabile con `GDT_AI_MODEL`):
+
+1. nella cartella `gdt-pocket` esegui `npm install`;
+2. crea una chiave su https://platform.claude.com e avvia il server con `ANTHROPIC_API_KEY=...`.
+
+Ogni domanda invia al servizio gli estratti dei manuali pertinenti; la ricerca online è fatta dal servizio stesso (al massimo 4 ricerche per domanda) e ha un costo per uso. Per limitare gli abusi, ogni dispositivo può fare al massimo 10 domande al minuto.
+
+## Test
+
+```
+npm test
+```
+
+## Backup
+
+Copia la cartella `data/` (contiene `db.json` con tutti i contenuti e le partite, e `uploads/` con immagini e PDF). Dal CMS puoi anche scaricare i contenuti in JSON.
