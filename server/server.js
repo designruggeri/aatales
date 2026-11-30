@@ -1016,6 +1016,51 @@ on('DELETE', '/api/admin/modes/:id', async (req, p) => {
 });
 
 /* Carte proposte dai giocatori */
+// Importazione di più carte proposte da un file (es. carte arrivate via WhatsApp): restano "In attesa".
+// Le carte già presenti (stesso contenuto) vengono saltate, così reimportare lo stesso file non crea doppioni.
+async function saveSourceImage(img) {
+  if (!img || !img.data) return '';
+  const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[img.type];
+  if (!ext) throw new HttpError(415, 'Immagine in un formato non supportato');
+  const buf = Buffer.from(String(img.data), 'base64');
+  if (!buf.length || buf.length > 6 * 1024 * 1024) throw new HttpError(413, 'Immagine troppo grande');
+  const m = buf.subarray(0, 12);
+  const ok = (ext === '.jpg' && m[0] === 0xff && m[1] === 0xd8) || (ext === '.png' && m.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])))
+    || (ext === '.webp' && m.subarray(0, 4).toString() === 'RIFF' && m.subarray(8, 12).toString() === 'WEBP');
+  if (!ok) throw new HttpError(415, 'Il file non è un’immagine valida');
+  const name = `proposta-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}${ext}`;
+  await fsp.writeFile(path.join(UPLOAD_DIR, name), buf);
+  return 'uploads/' + name;
+}
+on('POST', '/api/admin/user-cards/import', async (req) => {
+  const b = await readJson(req);
+  if (!Array.isArray(b.cards) || !b.cards.length || b.cards.length > 200) throw new HttpError(422, 'Il file non contiene carte da importare');
+  const L = db.settings.cardMaker.limits;
+  const created = [], skipped = [], errors = [];
+  for (const [i, x] of b.cards.entries()) {
+    const label = `Carta ${i + 1}${x && x.title ? ` (“${str(x.title, 40)}”)` : ''}`;
+    if (!x || typeof x !== 'object') { errors.push(`${label}: dati non validi`); continue; }
+    const f = fieldsCheck();
+    const data = {
+      title: f.text(x, 'title', { label: 'Titolo', max: L.title, required: true }),
+      dialect: f.text(x, 'dialect', { label: 'Frase in dialetto', max: L.dialect, multiline: true }),
+      translation: f.text(x, 'translation', { label: 'Traduzione', max: L.translation, multiline: true }),
+      text: f.text(x, 'text', { label: 'Testo', max: L.text, multiline: true }),
+    };
+    if (Object.keys(f.errors).length) { errors.push(`${label}: ${Object.values(f.errors).join(', ')}`); continue; }
+    const hash = contentHash([data.title, data.dialect, data.text]);
+    if (db.userCards.some((c) => c.contentHash === hash)) { skipped.push(data.title); continue; }
+    const sourceImage = await saveSourceImage(x.sourceImage);
+    const rec = {
+      id: uniqueId(data.title, db.userCards), ...data, author: str(x.author, 30) || 'Da completare', email: '', note: str(x.note, 600),
+      adminNote: str(x.adminNote, 1000), sourceImage, status: 'pending', source: 'importata', createdAt: now(), publishedAt: null, updatedAt: now(),
+      contentHash: hash, votingSuspended: false, notify: { status: 'none' },
+    };
+    db.userCards.push(rec); created.push(rec.title);
+  }
+  if (created.length) await save();
+  return { ok: true, created: created.length, skipped, errors };
+});
 on('PUT', '/api/admin/user-cards/:id', async (req, p) => {
   const c = db.userCards.find((x) => x.id === p.id); if (!c) throw new HttpError(404, 'Carta non trovata');
   const b = await readJson(req);

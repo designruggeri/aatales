@@ -60,6 +60,7 @@ Se aggiorni i file senza riavviare il server, il CMS mostra un avviso rosso “R
   - se una carta ha già un audio viene segnalato che sarà sostituito; due file sulla stessa carta bloccano il caricamento finché non ne togli uno.
 - **Copertine delle modalità:** i giocatori possono caricarne una quadrata in *Crea* (1024 × 1024 px, JPG, PNG o WEBP); dal CMS puoi sostituirla o toglierla. Senza copertina si usa quella automatica colorata con il camioncino.
 - **Carte proposte** (carte Busa inventate dai giocatori in *Crea → Una carta Busa*):
+  - con **Importa proposte** carichi un file con più carte insieme (per esempio arrivate su WhatsApp): entrano tutte *In attesa*, con l'immagine originale nella scheda per confrontare i testi; reimportare lo stesso file non crea doppioni;
   - arrivano *In attesa*: le correggi con l'anteprima dal vivo, poi le approvi e pubblichi oppure le rifiuti;
   - quelle pubblicate compaiono in *Scopri → Carte dei giocatori*, dove si votano e si condividono come immagine PNG o JPG;
   - in *Testi e impostazioni → Crea una carta Busa* carichi il **template** (carta vuota con sfondo e camioncino), imposti il **numero massimo di caratteri** di titolo, frase, traduzione e testo, e regoli la **posizione** di balloon e riquadro del testo guardando l'anteprima.

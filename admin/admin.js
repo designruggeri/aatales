@@ -662,7 +662,9 @@
     list0.forEach((x) => { counts[x.status]++; if (x.source === 'demo') counts.demo++; });
     $m.innerHTML = `
       <div class="page-head"><div><h1>Carte proposte</h1><p class="muted">Carte Busa inventate dai giocatori in “Crea → Carta Busa”. Quelle pubblicate compaiono in “Scopri → Carte dei giocatori”.</p></div>
-        <a class="btn secondary" href="#/impostazioni?sezione=carta">${icon('tune')}Template e limiti</a></div>
+        <div class="row"><label class="btn secondary" for="imp-file" style="cursor:pointer">${icon('upload_file')}Importa proposte</label>
+          <input type="file" id="imp-file" accept="application/json,.json" hidden>
+          <a class="btn secondary" href="#/impostazioni?sezione=carta">${icon('tune')}Template e limiti</a></div></div>
       <div class="tabs" role="group" aria-label="Filtra">
         ${[['pending', 'In attesa'], ['published', 'Pubblicate'], ['rejected', 'Rifiutate'], ['tutte', 'Tutte'], ['demo', 'Di esempio']].map(([k, l]) =>
           `<button class="tab" data-f="${k}" aria-pressed="${state.filtro === k}">${l} <span class="badge">${k === 'tutte' ? list0.length : counts[k]}</span></button>`).join('')}
@@ -690,6 +692,23 @@
     draw();
     $m.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { state.filtro = b.dataset.f; $m.querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-pressed', x === b)); sync(); draw(); });
     document.getElementById('q').addEventListener('input', (e) => { state.q = e.target.value; sync(); draw(); });
+    // Importazione da file JSON: le carte arrivano tutte "In attesa", da completare e poi pubblicare o rifiutare.
+    document.getElementById('imp-file').addEventListener('change', async (e) => {
+      const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+      let json;
+      try { json = JSON.parse(await file.text()); } catch { return toast('Il file non è un file di importazione valido', true); }
+      const cards = Array.isArray(json) ? json : json.cards;
+      if (!Array.isArray(cards) || !cards.length) return toast('Il file non contiene carte', true);
+      if (!confirm(`Importare ${cards.length} carte come proposte “In attesa”? Non verranno pubblicate finché non le approvi.`)) return;
+      const r = await act(null, () => api('POST', 'user-cards/import', { cards }));
+      if (!r) return;
+      const parts = [`${r.created} carte importate`];
+      if (r.skipped.length) parts.push(`${r.skipped.length} già presenti`);
+      if (r.errors.length) parts.push(`${r.errors.length} con errori`);
+      toast(parts.join(' · '), r.errors.length > 0);
+      if (r.errors.length) alert('Carte non importate:\n\n' + r.errors.join('\n'));
+      history.replaceState(null, '', '#/carte-proposte?filtro=pending'); route();
+    });
   }
 
   function viewUserCardAdmin($m, id) {
@@ -702,7 +721,7 @@
     $m.innerHTML = `
       <a class="crumb" href="#/carte-proposte">${icon('arrow_back')}Carte proposte</a>
       <div class="page-head"><div><h1>${esc(c.title)}</h1>
-        <p class="muted">${statusBadge(c.status)} · ${c.source === 'demo' ? 'Carta di esempio' : 'Proposta da un giocatore'} il ${fmtDate(c.createdAt)}</p></div></div>
+        <p class="muted">${statusBadge(c.status)} · ${c.source === 'demo' ? 'Carta di esempio' : c.source === 'importata' ? 'Importata da file' : 'Proposta da un giocatore'} il ${fmtDate(c.createdAt)}</p></div></div>
       ${c.status === 'pending' ? `<div class="notice warn" style="margin-bottom:16px">${icon('pending_actions')}<span>Questa carta non è visibile nell’app. Controllala, correggi eventuali errori e poi pubblicala o rifiutala.</span></div>` : ''}
       ${proposalInfo(c, 'carte-proposte')}
       <form class="split" id="f" novalidate>
@@ -725,6 +744,9 @@
           ${votesSummaryPanel(c, 'card:' + c.id)}
         </div>
         <aside class="sticky">
+          ${c.sourceImage ? `<div class="panel"><div class="panel-head" style="margin-bottom:8px"><h2>Immagine originale</h2><a class="btn secondary sm" href="${esc(asset(c.sourceImage))}" target="_blank" rel="noopener">${icon('open_in_new')}Apri</a></div>
+            <img src="${esc(asset(c.sourceImage))}" alt="Immagine con cui è arrivata la proposta" style="width:100%;border-radius:12px;display:block">
+            <p class="help">Come è arrivata la carta: confrontala con i testi qui a fianco.</p></div>` : ''}
           <div class="panel"><canvas id="uc-prev" style="width:100%;border-radius:12px;display:block"></canvas>
             <button type="button" class="btn secondary sm" id="dl" style="margin-top:10px;width:100%">${icon('download')}Scarica immagine PNG</button></div>
           <div class="panel form">
