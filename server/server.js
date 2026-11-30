@@ -1045,6 +1045,31 @@ async function saveSourceImage(img) {
   await fsp.writeFile(path.join(UPLOAD_DIR, name), buf);
   return 'uploads/' + name;
 }
+// Aggiornamento del solo testo (effetto di gioco) di carte proposte già presenti, riconosciute dal titolo
+// (con o senza emoji, anche titoli alternativi) oppure dalla frase nel fumetto. Tutte le copie vengono aggiornate.
+// Non tocca le carte Busa originali né titolo, frase, traduzione, immagini, autore o stato.
+const ADMIN_TEXT_MAX = 600;
+const matchKey = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+on('POST', '/api/admin/user-cards/update-texts', async (req) => {
+  const b = await readJson(req);
+  if (!Array.isArray(b.updates) || !b.updates.length || b.updates.length > 300) throw new HttpError(422, 'Il file non contiene aggiornamenti');
+  const results = [], notFound = [], errors = [];
+  for (const [i, u] of b.updates.entries()) {
+    const label = (u && typeof u.title === 'string' && u.title.trim()) || `Voce ${i + 1}`;
+    const text = plainText(u && u.text, { multiline: true });
+    if (!text) { errors.push(`${label}: testo mancante o non valido`); continue; }
+    if (text.length > ADMIN_TEXT_MAX) { errors.push(`${label}: testo troppo lungo (${text.length}/${ADMIN_TEXT_MAX})`); continue; }
+    const titles = new Set([u.title, ...(Array.isArray(u.aliases) ? u.aliases : [])].map(matchKey).filter(Boolean));
+    const dialect = matchKey(u.dialect);
+    const hits = db.userCards.filter((c) => titles.has(matchKey(c.title)) || (dialect && matchKey(c.dialect) === dialect));
+    if (!hits.length) { notFound.push(label); continue; }
+    let updated = 0;
+    for (const c of hits) if (c.text !== text) { c.text = text; c.updatedAt = now(); updated++; }
+    results.push({ title: label, found: hits.map((c) => ({ id: c.id, title: c.title, status: c.status })), updated, unchanged: hits.length - updated });
+  }
+  if (results.some((r) => r.updated)) await save();
+  return { ok: true, results, notFound, errors, overPlayerLimit: results.filter((r) => b.updates.find((u) => u.title === r.title)?.text.length > db.settings.cardMaker.limits.text).map((r) => r.title) };
+});
 on('POST', '/api/admin/user-cards/import', async (req) => {
   const b = await readJson(req);
   if (!Array.isArray(b.cards) || !b.cards.length || b.cards.length > 200) throw new HttpError(422, 'Il file non contiene carte da importare');
@@ -1079,7 +1104,8 @@ on('PUT', '/api/admin/user-cards/:id', async (req, p) => {
   const b = await readJson(req);
   const L = db.settings.cardMaker.limits;
   if ('title' in b && !str(b.title, L.title)) throw new HttpError(422, 'Il titolo è obbligatorio');
-  for (const k of ['title', 'dialect', 'translation', 'text']) if (k in b) c[k] = str(b[k], L[k]);
+  // Il limite di caratteri vale per i giocatori; il team può salvare un testo della carta fino a 600 caratteri.
+  for (const k of ['title', 'dialect', 'translation', 'text']) if (k in b) c[k] = str(b[k], k === 'text' ? Math.max(L.text, ADMIN_TEXT_MAX) : L[k]);
   if ('email' in b && str(b.email, 200) !== (c.email || '') && c.notify?.status && c.notify.status !== 'none') c.notify = { status: 'none', stopHash: c.notify.stopHash };
   for (const [k, max] of [['author', 30], ['email', 200], ['adminNote', 1000]]) if (k in b) c[k] = str(b[k], max);
   if ('votingSuspended' in b) c.votingSuspended = b.votingSuspended === true || b.votingSuspended === 'true';

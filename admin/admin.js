@@ -664,6 +664,8 @@
       <div class="page-head"><div><h1>Carte proposte</h1><p class="muted">Carte Busa inventate dai giocatori in “Crea → Carta Busa”. Quelle pubblicate compaiono in “Scopri → Carte dei giocatori”.</p></div>
         <div class="row"><label class="btn secondary" for="imp-file" style="cursor:pointer">${icon('upload_file')}Importa proposte</label>
           <input type="file" id="imp-file" accept="application/json,.json" hidden>
+          <label class="btn secondary" for="upd-file" style="cursor:pointer">${icon('edit_note')}Aggiorna effetti da file</label>
+          <input type="file" id="upd-file" accept="application/json,.json" hidden>
           <a class="btn secondary" href="#/impostazioni?sezione=carta">${icon('tune')}Template e limiti</a></div></div>
       <div class="tabs" role="group" aria-label="Filtra">
         ${[['pending', 'In attesa'], ['published', 'Pubblicate'], ['rejected', 'Rifiutate'], ['tutte', 'Tutte'], ['demo', 'Di esempio']].map(([k, l]) =>
@@ -709,15 +711,37 @@
       if (r.errors.length) alert('Carte non importate:\n\n' + r.errors.join('\n'));
       history.replaceState(null, '', '#/carte-proposte?filtro=pending'); route();
     });
+    // Aggiornamento del solo testo (effetto di gioco) di carte proposte già presenti.
+    document.getElementById('upd-file').addEventListener('change', async (e) => {
+      const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+      let json;
+      try { json = JSON.parse(await file.text()); } catch { return toast('Il file non è un file di aggiornamento valido', true); }
+      const updates = Array.isArray(json) ? json : json.updates;
+      if (!Array.isArray(updates) || !updates.length) return toast('Il file non contiene aggiornamenti', true);
+      if (!confirm(`Aggiornare il testo dell’effetto di ${updates.length} carte proposte? Cambia solo il testo della carta: titoli, frasi, traduzioni, immagini, autori e stato restano come sono. Le carte Busa originali non vengono toccate.`)) return;
+      const r = await act(null, () => api('POST', 'user-cards/update-texts', { updates }));
+      if (!r) return;
+      const changed = r.results.reduce((n, x) => n + x.updated, 0), copies = r.results.reduce((n, x) => n + x.found.length, 0);
+      const lines = [`Carte trovate: ${r.results.length} su ${updates.length} (${copies} proposte nel CMS, comprese le copie).`, `Testi aggiornati: ${changed}${copies - changed ? ` · già uguali: ${copies - changed}` : ''}.`];
+      const multi = r.results.filter((x) => x.found.length > 1);
+      if (multi.length) lines.push('', 'Con più copie (aggiornate tutte):', ...multi.map((x) => `• ${x.title}: ${x.found.length} copie`));
+      if (r.notFound.length) lines.push('', 'Non trovate:', ...r.notFound.map((t) => '• ' + t));
+      if (r.errors.length) lines.push('', 'Non aggiornate:', ...r.errors.map((t) => '• ' + t));
+      if (r.overPlayerLimit?.length) lines.push('', `Più lunghe del limite dei giocatori (${DATA.settings.cardMaker.limits.text} caratteri), salvate comunque per intero:`, ...r.overPlayerLimit.map((t) => '• ' + t));
+      alert(lines.join('\n'));
+      route();
+    });
   }
 
   function viewUserCardAdmin($m, id) {
     const c = DATA.userCards.find((x) => x.id === id);
     if (!c) { $m.innerHTML = `<p class="empty">Carta non trovata. <a href="#/carte-proposte">Torna alle carte proposte</a></p>`; return; }
     const L = DATA.settings.cardMaker.limits;
+    // Per il testo della carta il team può superare il limite dei giocatori (fino a 600 caratteri).
+    const maxOf = (k) => (k === 'text' ? Math.max(L.text, 600) : L[k]);
     const tf = (k, label, rows) => `<div class="field"><label for="${k}">${label}</label>
-      ${rows ? `<textarea id="${k}" name="${k}" maxlength="${L[k]}" rows="${rows}">${esc(c[k] || '')}</textarea>` : `<input id="${k}" name="${k}" type="text" maxlength="${L[k]}" value="${esc(c[k] || '')}">`}
-      <p class="help" style="text-align:right"><span data-cnt="${k}">${(c[k] || '').length}</span>/${L[k]}</p></div>`;
+      ${rows ? `<textarea id="${k}" name="${k}" maxlength="${maxOf(k)}" rows="${rows}">${esc(c[k] || '')}</textarea>` : `<input id="${k}" name="${k}" type="text" maxlength="${maxOf(k)}" value="${esc(c[k] || '')}">`}
+      <p class="help" style="text-align:right"><span data-cnt="${k}">${(c[k] || '').length}</span>/${L[k]}${k === 'text' ? ' <span class="muted">(limite dei giocatori)</span>' : ''}</p></div>`;
     $m.innerHTML = `
       <a class="crumb" href="#/carte-proposte">${icon('arrow_back')}Carte proposte</a>
       <div class="page-head"><div><h1>${esc(c.title)}</h1>
