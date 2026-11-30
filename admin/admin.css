@@ -276,3 +276,6 @@ tr.excluded td:last-child, tr.excluded td:nth-last-child(2) { opacity: 1; }
 .card-pick { display: inline-flex; align-items: center; gap: 8px; padding: 4px 4px 4px 8px; border: 1px solid var(--stroke); border-radius: 999px; background: #fff; font-weight: 700; font-size: 14px; }
 .card-pick .thumb { flex: none; }
 .card-pick .btn.icon.sm { width: 28px; min-height: 28px; border-radius: 50%; }
+
+/* Messaggi: risposte del team */
+.msg-reply { background: #f6fbf3; border-color: var(--stroke); }

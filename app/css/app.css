@@ -396,6 +396,29 @@ main { flex: 1; outline: none; }
 .audio-confirm p { margin-top: 10px; font-size: 16px; font-weight: 600; }
 .audio-confirm .ac-actions { display: grid; grid-template-columns: auto 1fr; gap: 10px; margin-top: 18px; }
 .audio-confirm .ac-actions .btn { white-space: nowrap; padding-left: 16px; padding-right: 16px; }
+/* Contatti: dove ricevere la risposta e messaggi già inviati */
+.reply-opts { display: grid; gap: 8px; }
+.reply-opts .reply-opt { display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 12px 14px; font-weight: 600; }
+.reply-opts .reply-opt input { margin-top: 2px; }
+.reply-opts .reply-opt:has(input:checked) { border-color: var(--green-light); background: #f6fcf2; }
+.reply-opt b { display: block; }
+.reply-opt small { display: block; font-weight: 600; color: var(--ink-muted); font-size: 13px; margin-top: 2px; }
+.reply-warn { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; background: #fff6d6; border: 1.5px solid #f2cf5b; color: #5c4400; font-weight: 700; font-size: 14px; }
+.reply-warn[hidden] { display: none; }
+.reply-warn .ms { color: #c58f00; flex: none; }
+.my-msgs { margin-top: 14px; display: grid; gap: 10px; }
+.my-msgs h2 { display: flex; align-items: center; gap: 8px; font-size: 18px; color: var(--green-dark); }
+.mm-item { background: #fff; border: 1.5px solid var(--stroke); border-radius: 18px; padding: 12px 14px; display: grid; gap: 8px; }
+.mm-meta { display: flex; align-items: center; gap: 6px; font: 800 12px/1.2 var(--font-body); color: var(--ink-muted); text-transform: uppercase; letter-spacing: .04em; }
+.mm-meta .ms { font-size: 16px; }
+.mm-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
+.mm-reply { background: var(--lime-soft); border-radius: 14px; padding: 10px 12px; display: grid; gap: 4px; }
+.mm-reply.new { box-shadow: 0 0 0 2px var(--green-light); }
+.mm-new { background: var(--green); color: #fff; border-radius: 999px; padding: 2px 8px; font-size: 11px; letter-spacing: 0; text-transform: none; }
+.mm-wait { display: flex; align-items: center; gap: 6px; color: var(--ink-muted); font-weight: 700; font-size: 14px; }
+.fc-badge { display: inline-flex !important; align-items: center; gap: 4px; margin-top: 6px; padding: 3px 10px; border-radius: 999px; background: var(--green); color: #fff !important; font: 800 12px/1.3 var(--font-body) !important; width: fit-content; }
+.fc-badge[hidden] { display: none !important; }
+.fc-badge .ms { font-size: 15px; }
 /* Credits */
 .credits-modal { text-align: center; padding-bottom: calc(32px + var(--safe-b)); }
 .credits-logo { width: 150px; margin: 0 auto; filter: drop-shadow(0 3px 4px rgba(0,0,0,.2)); }

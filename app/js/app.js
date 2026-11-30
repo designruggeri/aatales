@@ -2035,19 +2035,48 @@
 
   /* ---------------- Contatti ---------------- */
   // Bozza salvata sul dispositivo: se l'invio non riesce i dati restano.
-  const EMPTY_CONTACT = { topic: 'domanda', message: '', wantsReply: false, email: '', idem: '' };
+  // replyVia: dove ricevere la risposta: 'app' (su questo telefono), 'email' oppure 'none'.
+  const EMPTY_CONTACT = { topic: 'domanda', message: '', replyVia: 'app', email: '', idem: '' };
   const contactDraft = {
-    get() { return { ...EMPTY_CONTACT, ...store.get('draftContact', {}) }; },
+    get() { const d = { ...EMPTY_CONTACT, ...store.get('draftContact', {}) }; if (d.wantsReply === true && !store.get('draftContact', {}).replyVia) d.replyVia = 'email'; return d; },
     update(p) { const d = { ...this.get(), ...p }; store.set('draftContact', d); return d; },
     clear() { store.del('draftContact'); },
   };
   const TOPICS = [['domanda', 'Domanda sul gioco'], ['segnalazione', 'Segnalazione'], ['altro', 'Altro']];
+  const REPLY_OPTS = [
+    ['app', 'Qui nell’app', 'La trovi in questa pagina, aprendo l’app da questo telefono. Non serve l’email.'],
+    ['email', 'Via email', 'Ti scriviamo all’indirizzo che indichi (e la trovi anche qui).'],
+    ['none', 'Non mi serve una risposta', 'Per una semplice segnalazione.'],
+  ];
   function validateContact(d) {
     const e = {};
     if (d.message.trim().length < 10) e.message = d.message.trim() ? 'Scrivi qualche parola in più (almeno 10 caratteri).' : 'Scrivi il tuo messaggio.';
-    if (d.wantsReply && !d.email.trim()) e.email = 'Per risponderti ci serve un indirizzo email.';
+    if (d.replyVia === 'email' && !d.email.trim()) e.email = 'Per risponderti via email ci serve il tuo indirizzo.';
     else if (d.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email.trim())) e.email = 'Questo indirizzo email non sembra corretto.';
     return e;
+  }
+  // Messaggi inviati da questo browser e risposte del team (letti dal server tramite il cookie anonimo).
+  async function myMessages() {
+    if (!API) return [];
+    try { const r = await fetch('api/my-messages', { cache: 'no-store', credentials: 'same-origin' }); return r.ok ? (await r.json()).messages || [] : []; } catch { return []; }
+  }
+  const seenReplies = () => new Set(store.get('seenReplies', []));
+  const unseenReplies = (msgs) => { const seen = seenReplies(); return msgs.flatMap((m) => m.replies).filter((r) => !seen.has(r.id)); };
+  function myMessagesHtml(msgs) {
+    if (!msgs.length) return '';
+    const seen = seenReplies();
+    const fmt = (iso) => new Date(iso).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
+    return `<section class="my-msgs" aria-labelledby="mm-title">
+      <h2 id="mm-title">${icon('forum')}I tuoi messaggi</h2>
+      ${msgs.map((m) => `<article class="mm-item">
+        <p class="mm-meta">${esc(TOPICS.find(([k]) => k === m.topic)?.[1] || 'Messaggio')} · ${fmt(m.createdAt)}</p>
+        <p class="mm-text">${esc(m.message)}</p>
+        ${m.replies.length ? m.replies.map((r) => `<div class="mm-reply ${seen.has(r.id) ? '' : 'new'}">
+            <p class="mm-meta">${icon('support_agent')}Team Busa · ${fmt(r.at)}${seen.has(r.id) ? '' : ' <span class="mm-new">Nuova</span>'}</p>
+            <p class="mm-text">${esc(r.text)}</p></div>`).join('')
+          : `<p class="mm-wait">${icon('schedule')}${m.replyVia === 'none' ? 'Nessuna risposta richiesta.' : 'Il team Busa non ha ancora risposto.'}</p>`}
+      </article>`).join('')}
+    </section>`;
   }
   function viewContact() {
     const c = { email: 'a.ruggeri@busatrasportisrl.it', subject: 'Ho una domanda riguardo a Movat', ...(CONFIG.contact || {}) };
@@ -2056,6 +2085,7 @@
       <div class="page">
         <h1 class="page-title">Scrivici</h1>
         <p class="page-sub">Dubbi sul gioco o qualcosa che non va? Il messaggio arriva solo al team Busa.</p>
+        <div id="my-msgs"></div>
         <div id="contact-body">
         <form class="form" id="form" novalidate style="margin-top:12px">
           <fieldset class="field">
@@ -2070,9 +2100,13 @@
             <div class="count"><span data-count="message">${d.message.length}</span>/2000</div>
             <p class="error" id="e-message" hidden>${icon('error', 'fill')}<span></span></p>
           </div>
-          <label class="check"><input type="checkbox" id="f-reply" ${d.wantsReply ? 'checked' : ''}><span>Voglio una risposta</span></label>
-          <div class="field" data-field="email" id="email-field" ${d.wantsReply || d.email ? '' : 'hidden'}>
-            <label for="f-email">Email <span class="private-badge">${icon('lock')}Privata</span> <span class="opt" id="email-opt">${d.wantsReply ? '' : ' (facoltativa)'}</span></label>
+          <fieldset class="field reply-opts">
+            <legend>Come vuoi ricevere la risposta?</legend>
+            ${REPLY_OPTS.map(([k, l, h]) => `<label class="check reply-opt"><input type="radio" name="replyVia" value="${k}" ${d.replyVia === k ? 'checked' : ''}><span><b>${l}</b><small>${h}</small></span></label>`).join('')}
+            <p class="reply-warn" id="reply-warn" ${d.replyVia === 'none' ? '' : 'hidden'}>${icon('info', 'fill')}<span>Senza risposta il team Busa leggerà il tuo messaggio, ma non potrà risponderti. Se hai una domanda, scegli “Qui nell’app” o “Via email”.</span></p>
+          </fieldset>
+          <div class="field" data-field="email" id="email-field" ${d.replyVia === 'email' ? '' : 'hidden'}>
+            <label for="f-email">Email <span class="private-badge">${icon('lock')}Privata</span></label>
             <input id="f-email" name="email" type="email" value="${esc(d.email)}" placeholder="nome@esempio.it" autocomplete="email" inputmode="email" aria-describedby="e-email">
             <p class="hint">La usiamo solo per risponderti. Non riceverai altre email.</p>
             <p class="error" id="e-email" hidden>${icon('error', 'fill')}<span></span></p>
@@ -2084,12 +2118,21 @@
         <p class="muted" style="font-size:13px;font-weight:600;margin-top:14px;text-align:center">Preferisci la tua app di posta? Scrivi a <a href="mailto:${esc(encodeURIComponent(c.email).replace(/%40/g, '@'))}?subject=${esc(encodeURIComponent(c.subject))}">${esc(c.email)}</a></p>
         </div>
       </div>`;
+    // Mostra i messaggi già inviati con le risposte e segna come lette quelle visualizzate.
+    const loadMine = async () => {
+      const msgs = await myMessages();
+      const box = document.getElementById('my-msgs'); if (!box) return;
+      box.innerHTML = myMessagesHtml(msgs);
+      const ids = msgs.flatMap((m) => m.replies.map((r) => r.id));
+      if (ids.length) store.set('seenReplies', [...new Set([...store.get('seenReplies', []), ...ids])].slice(-200));
+    };
     return {
       section: 'faq', back: '#/faq', title: 'Contatti', html,
       mount() {
         if (API) loadTurnstile().catch(() => {});
+        loadMine();
         const $f = document.getElementById('form'), $send = document.getElementById('send'), $state = document.getElementById('send-state');
-        const $reply = document.getElementById('f-reply'), $ef = document.getElementById('email-field');
+        const $ef = document.getElementById('email-field');
         const showErr = (k, msg) => {
           const el = document.getElementById('e-' + k); if (!el) return;
           el.hidden = !msg; el.querySelector('span:not(.ms)').textContent = msg || '';
@@ -2097,22 +2140,24 @@
           const inp = el.closest('.field').querySelector('input,textarea'); if (msg) inp.setAttribute('aria-invalid', 'true'); else inp.removeAttribute('aria-invalid');
         };
         $f.addEventListener('input', (e) => {
-          const t = e.target; if (!t.name) return;
+          const t = e.target; if (!t.name || t.type === 'radio') return;
           contactDraft.update({ [t.name]: t.value });
           const n = $view.querySelector(`[data-count="${t.name}"]`); if (n) n.textContent = t.value.length;
           if (!validateContact(contactDraft.get())[t.name]) showErr(t.name, '');
+        });
+        $f.addEventListener('change', (e) => {
+          if (e.target.name !== 'replyVia') return;
+          const v = e.target.value;
+          contactDraft.update({ replyVia: v });
+          $ef.hidden = v !== 'email';
+          document.getElementById('reply-warn').hidden = v !== 'none';
+          if (v !== 'email') showErr('email', '');
         });
         $f.addEventListener('submit', (e) => e.preventDefault());
         $view.querySelectorAll('[data-topic]').forEach((b) => b.addEventListener('click', () => {
           contactDraft.update({ topic: b.dataset.topic });
           $view.querySelectorAll('[data-topic]').forEach((x) => { x.setAttribute('aria-pressed', x === b); x.setAttribute('aria-checked', x === b); });
         }));
-        $reply.addEventListener('change', () => {
-          contactDraft.update({ wantsReply: $reply.checked });
-          $ef.hidden = !$reply.checked && !contactDraft.get().email;
-          document.getElementById('email-opt').textContent = $reply.checked ? '' : ' (facoltativa)';
-          if (!$reply.checked) showErr('email', '');
-        });
         $send.onclick = async () => {
           const cur0 = contactDraft.get();
           const errs = validateContact(cur0);
@@ -2122,13 +2167,14 @@
           $send.disabled = true; $send.innerHTML = icon('progress_activity', 'spin') + 'Invio in corso…'; $state.innerHTML = '';
           try {
             let out = { message: 'Grazie! Il team Busa lo leggerà presto.' };
-            if (API) out = await protectedPost('api/contact', { topic: cur.topic, message: cur.message.trim(), wantsReply: cur.wantsReply, email: cur.email.trim() || null }, 'contact', { idem: cur.idem });
+            if (API) out = await protectedPost('api/contact', { topic: cur.topic, message: cur.message.trim(), replyVia: cur.replyVia, email: cur.replyVia === 'email' ? cur.email.trim() : null }, 'contact', { idem: cur.idem });
             else await new Promise((r) => setTimeout(r, 800));
             contactDraft.clear();
             document.getElementById('contact-body').innerHTML = `<div class="confirm" style="padding-top:12px">
               <div class="burst"><img src="assets/img/camioncino.png" alt=""></div>
               <h1>Messaggio inviato!</h1><p>${esc(out.message)}</p>
               <div style="display:grid;gap:12px;margin-top:16px"><a class="btn block" href="#/faq">${icon('help')}Torna alle FAQ</a></div></div>`;
+            loadMine();
           } catch (e) {
             $send.disabled = false; $send.innerHTML = icon('refresh') + 'Riprova';
             if (e.details) Object.entries(e.details).forEach(([k, v]) => showErr(k, v));
@@ -2163,7 +2209,7 @@
         ${(() => {
           const c = { text: 'Non trovi la risposta? Contattaci!', email: 'a.ruggeri@busatrasportisrl.it', subject: 'Ho una domanda riguardo a Movat', ...(CONFIG.contact || {}) };
           return `<a class="faq-contact" href="${API ? '#/contatti' : `mailto:${encodeURIComponent(c.email).replace(/%40/g, '@')}?subject=${encodeURIComponent(c.subject)}`}">
-            <span class="fc-ic">${icon('mail', 'fill')}</span><span class="fc-txt"><b>${esc(c.text)}</b><span>Scrivici un messaggio, ti rispondiamo noi.</span></span>${icon('chevron_right')}</a>`;
+            <span class="fc-ic">${icon('mail', 'fill')}</span><span class="fc-txt"><b>${esc(c.text)}</b><span>Scrivici un messaggio, ti rispondiamo noi.</span><span class="fc-badge" id="fc-badge" hidden>${icon('mark_chat_unread', 'fill')}Hai una nuova risposta</span></span>${icon('chevron_right')}</a>`;
         })()}
       </div>`;
     function draw() {
@@ -2196,6 +2242,8 @@
       section: 'faq', title: 'Dubbi e risposte', html,
       mount() {
         draw();
+        // Nuove risposte del team ai messaggi inviati da questo telefono: avviso sul box Contattaci.
+        myMessages().then((msgs) => { const b = document.getElementById('fc-badge'); if (b && unseenReplies(msgs).length) b.hidden = false; });
         if (state.open) document.getElementById('a-' + state.open)?.closest('.faq-item')?.scrollIntoView({ block: 'center' });
         const $q = document.getElementById('q'), $clear = $view.querySelector('.clear');
         $q.addEventListener('input', () => { state.q = $q.value; $clear.hidden = !state.q; setQuery(state); draw(); });

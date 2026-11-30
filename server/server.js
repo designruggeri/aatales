@@ -782,25 +782,38 @@ on('POST', '/api/contact', async (req, _p, res) => {
     const f = fieldsCheck();
     const topic = Object.prototype.hasOwnProperty.call(TOPICS, b.topic) ? b.topic : (f.errors.topic = 'Scegli un argomento', 'altro');
     const message = f.text(b, 'message', { label: 'Messaggio', max: 2000, min: 10, required: true, multiline: true });
-    const wantsReply = b.wantsReply === true;
-    // L'email serve solo se si chiede una risposta.
-    const email = f.email(b, 'email', wantsReply);
+    // Come ricevere la risposta: nell'app (sullo stesso browser), via email oppure nessuna risposta.
+    const replyVia = ['none', 'app', 'email'].includes(b.replyVia) ? b.replyVia : (b.wantsReply === true ? 'email' : 'none');
+    const wantsReply = replyVia !== 'none';
+    // L'email serve solo se si chiede la risposta via email.
+    const email = f.email(b, 'email', replyVia === 'email');
     f.fail();
     const rules = [sec.rule('contactPerAid', ctx.aid.hash), sec.rule('contactPerAidDay', ctx.aid.hash), sec.rule('contactPerIp', ctx.ipKey)];
     peekLimit(rules, (r) => `Hai già inviato diversi messaggi. Riprova tra ${waitText(r.retryAfter)}.`);
     await antibot(b, 'contact', ctx);
     limit(rules, (r) => `Hai già inviato diversi messaggi. Riprova tra ${waitText(r.retryAfter)}.`);
-    const msg = { id: uid('msg_'), topic, message, wantsReply, email: wantsReply ? email : (email || ''), status: 'new', adminNote: '', createdAt: now(), aidHash: ctx.aid.hash, ipKey: ctx.ipKey };
+    const msg = { id: uid('msg_'), topic, message, wantsReply, replyVia, email: email || '', replies: [], status: 'new', adminNote: '', createdAt: now(), aidHash: ctx.aid.hash, ipKey: ctx.ipKey };
     db.messages.push(msg);
     await save();
     // Avviso solo al team (indirizzi impostati nel CMS): nessuna copia viene inviata all'indirizzo indicato dall'utente.
     const to = teamEmails();
     if (mailReady() && to.length) {
       const base = baseUrl(req);
-      sendMail({ to, subject: `MÖVAT! — nuovo messaggio: ${TOPICS[topic]}`, text: `È arrivato un nuovo messaggio dal modulo contatti (${TOPICS[topic]}${wantsReply ? ', chiede una risposta' : ''}).\n\n${base ? `Leggilo nel CMS: ${base}/admin/#/messaggi/${msg.id}` : 'Leggilo nel CMS, sezione Messaggi.'}` });
+      sendMail({ to, subject: `MÖVAT! — nuovo messaggio: ${TOPICS[topic]}`, text: `È arrivato un nuovo messaggio dal modulo contatti (${TOPICS[topic]}${replyVia === 'email' ? ', chiede una risposta via email' : replyVia === 'app' ? ', chiede una risposta nell’app' : ''}).\n\n${base ? `Leggilo nel CMS: ${base}/admin/#/messaggi/${msg.id}` : 'Leggilo nel CMS, sezione Messaggi.'}` });
     }
-    return { ok: true, message: wantsReply ? 'Ti risponderemo all’indirizzo indicato.' : 'Grazie! Il team Busa lo leggerà presto.' };
+    return { ok: true, replyVia, message: replyVia === 'email' ? 'Ti risponderemo all’indirizzo indicato. La risposta la trovi anche qui, nella pagina Contatti.'
+      : replyVia === 'app' ? 'Troverai la risposta qui, nella pagina Contatti, aprendo l’app da questo telefono.' : 'Grazie! Il team Busa lo leggerà presto.' };
   });
+});
+// Messaggi inviati da questo browser, con le risposte del team (riconosciuti dal cookie anonimo, nessun account).
+on('GET', '/api/my-messages', (req) => {
+  limit([sec.rule('myVotesPerIp', sec.ipBucket(sec.clientIp(req)))]);
+  const aid = sec.readAid(req);
+  if (!aid) return { messages: [] };
+  const messages = db.messages.filter((m) => m.aidHash === aid.hash).sort((a, z) => z.createdAt.localeCompare(a.createdAt)).slice(0, 20)
+    .map((m) => ({ id: m.id, topic: m.topic, message: m.message, createdAt: m.createdAt, replyVia: m.replyVia || (m.wantsReply ? 'email' : 'none'),
+      replies: (m.replies || []).map((r) => ({ id: r.id, text: r.text, at: r.at })) }));
+  return { messages };
 });
 
 /* --- Conferma email e disattivazione notifiche (link nelle email) --- */
@@ -926,7 +939,7 @@ on('GET', '/api/admin/data', () => ({
   modes: db.modes.map((m) => adminProposal(m, db.modes, 'mode')),
   userCards: db.userCards.map((c) => adminProposal(c, db.userCards, 'card')),
   votes: db.votes.map(({ voter, ipKey, ...v }) => ({ ...v, voterTag: voter.startsWith('demo-') ? 'demo' : voter.startsWith('legacy-') ? 'prec-' + voter.slice(7, 13) : tag(voter), networkTag: tag(ipKey) })),
-  messages: db.messages.map(({ aidHash, ipKey, ...m }) => ({ ...m, browserTag: tag(aidHash), networkTag: tag(ipKey) })),
+  messages: db.messages.map(({ aidHash, ipKey, ...m }) => ({ ...m, replyVia: m.replyVia || (m.wantsReply ? 'email' : 'none'), replies: m.replies || [], inApp: !!aidHash, browserTag: tag(aidHash), networkTag: tag(ipKey) })),
 }));
 
 /* Carte */
@@ -1114,6 +1127,23 @@ on('POST', '/api/admin/votes/clear', async (req) => {
 });
 
 /* Messaggi del modulo contatti (visibili solo nel CMS) */
+// Risposta del team: visibile nell'app a chi ha scritto e, se ha chiesto l'email, inviata anche per email.
+on('POST', '/api/admin/messages/:id/reply', async (req, p) => {
+  const m = db.messages.find((x) => x.id === p.id); if (!m) throw new HttpError(404, 'Messaggio non trovato');
+  const b = await readJson(req);
+  const text = plainText(b.text, { multiline: true });
+  if (!text) throw new HttpError(422, 'Scrivi la risposta');
+  if (text.length > 3000) throw new HttpError(422, 'Risposta troppo lunga (massimo 3000 caratteri)');
+  const reply = { id: uid('rep_'), text, at: now(), by: admin.user, inApp: !!m.aidHash, emailed: false };
+  if (b.sendEmail === true && m.email && mailReady()) {
+    // Solo la risposta del team: il messaggio originale non viene ricopiato nell'email.
+    reply.emailed = await sendMail({ to: m.email, subject: 'MÖVAT! — risposta dal team Busa', text: `Ciao,\n\necco la risposta al messaggio che ci hai inviato dall’app MÖVAT!:\n\n${text}\n\nIl team Busa` });
+  }
+  m.replies = [...(m.replies || []), reply];
+  m.status = 'answered'; m.updatedAt = now();
+  await save();
+  return { ok: true, inApp: reply.inApp, emailed: reply.emailed };
+});
 on('PUT', '/api/admin/messages/:id', async (req, p) => {
   const m = db.messages.find((x) => x.id === p.id); if (!m) throw new HttpError(404, 'Messaggio non trovato');
   const b = await readJson(req);
@@ -1282,7 +1312,9 @@ function cleanup() {
     // Email delle proposte rifiutate: cancellata dopo 180 giorni.
     if (x.status === 'rejected' && x.email && old(x.updatedAt || x.createdAt, 180)) { x.email = ''; x.notify = { status: 'none' }; n++; }
   }
-  for (const m of db.messages) if ((m.ipKey || m.aidHash) && old(m.createdAt, RETENTION_DAYS)) { delete m.ipKey; delete m.aidHash; n++; }
+  // Messaggi: l'impronta di rete si cancella dopo RETENTION_DAYS; quella del browser resta finché esiste il messaggio,
+  // perché serve a mostrare la risposta del team nell'app a chi ha scritto.
+  for (const m of db.messages) if (m.ipKey && old(m.createdAt, RETENTION_DAYS)) { delete m.ipKey; n++; }
   const before = db.messages.length;
   db.messages = db.messages.filter((m) => !old(m.createdAt, MESSAGE_RETENTION_DAYS));
   n += before - db.messages.length;

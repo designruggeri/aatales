@@ -1159,7 +1159,7 @@
       <div class="tabs" role="group" aria-label="Filtra">${[['aperti', 'Da gestire'], ['archiviati', 'Archiviati'], ['tutti', 'Tutti']].map(([k, l]) => `<a class="tab" href="#/messaggi?filtro=${k}" aria-pressed="${filtro === k}">${l}</a>`).join('')}</div>
       <div class="panel"><div class="table-wrap"><table><thead><tr><th>Messaggio</th><th>Argomento</th><th>Risposta</th><th>Stato</th><th>Data</th><th></th></tr></thead><tbody>
       ${list.map((x) => `<tr class="clickable" data-href="#/messaggi/${esc(x.id)}"><td><span class="title">${esc(x.message.slice(0, 90))}${x.message.length > 90 ? '…' : ''}</span></td>
-        <td class="small">${esc(MSG_TOPIC[x.topic] || x.topic)}</td><td class="small">${x.wantsReply ? icon('reply') + ' Chiesta' : '<span class="muted">No</span>'}</td>
+        <td class="small">${esc(MSG_TOPIC[x.topic] || x.topic)}</td><td class="small">${x.replies?.length ? icon('done_all') + ' Risposto' : x.replyVia === 'email' ? icon('mail') + ' Via email' : x.replyVia === 'app' ? icon('smartphone') + ' Nell’app' : '<span class="muted">Non richiesta</span>'}</td>
         <td><span class="badge ${x.status === 'new' ? 'pending' : ''}">${MSG_STATUS[x.status] || x.status}</span></td><td class="muted small">${fmtDate(x.createdAt)}</td><td style="text-align:right">${icon('chevron_right', 'muted')}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nessun messaggio.</td></tr>'}
       </tbody></table></div></div>`;
     bindRows($m);
@@ -1168,21 +1168,49 @@
     const x = DATA.messages.find((m) => m.id === id);
     if (!x) { $m.innerHTML = `<p class="empty">Messaggio non trovato. <a href="#/messaggi">Torna ai messaggi</a></p>`; return; }
     if (x.status === 'new') { try { await api('PUT', 'messages/' + encodeURIComponent(x.id), { status: 'read' }); x.status = 'read'; } catch { /* resta "nuovo" */ } }
+    const mail = ME.security?.mail && ME.security.mail !== 'off';
+    const via = x.replyVia || (x.wantsReply ? 'email' : 'none');
+    // Dove arriverà la risposta, detto in chiaro prima di scriverla.
+    const where = [];
+    if (x.inApp) where.push(`${icon('smartphone')} <b>nell’app</b>, sul telefono da cui ha scritto (pagina Contatti)`);
+    if (via === 'email' && x.email) where.push(mail ? `${icon('mail')} <b>via email</b> a ${esc(x.email)} <span class="muted">(indirizzo non verificato)</span>` : `${icon('mail')} via email a ${esc(x.email)}: <span class="muted">le email non sono configurate sul server, usa “Rispondi con la tua posta”</span>`);
+    const canReply = x.inApp || (via === 'email' && x.email && mail);
+    const choice = via === 'email' ? 'ha chiesto una risposta via email' : via === 'app' ? 'ha chiesto una risposta nell’app' : 'non ha chiesto una risposta';
     // Il testo dell'utente è mostrato come testo semplice (mai come HTML).
     $m.innerHTML = `
       <a class="crumb" href="#/messaggi">${icon('arrow_back')}Messaggi</a>
       <div class="page-head"><div><h1>${esc(MSG_TOPIC[x.topic] || 'Messaggio')}</h1><p class="muted">Ricevuto il ${fmtDate(x.createdAt)} · <span class="badge">${MSG_STATUS[x.status]}</span>${x.browserTag ? ` · browser <code>${esc(x.browserTag)}</code>` : ''}</p></div></div>
       <div class="split">
-        <div class="panel"><p class="msg-text">${esc(x.message)}</p></div>
+        <div>
+          <div class="panel"><p class="msg-text">${esc(x.message)}</p></div>
+          ${(x.replies || []).map((r) => `<div class="panel msg-reply"><p class="muted small">${icon('support_agent')} Risposta di ${esc(r.by || 'team')} · ${fmtDate(r.at)} · ${[r.inApp ? 'nell’app' : '', r.emailed ? 'inviata via email' : ''].filter(Boolean).join(' e ') || 'solo registrata'}</p><p class="msg-text">${esc(r.text)}</p></div>`).join('')}
+          <div class="panel form">
+            <h2 style="font-size:18px">Rispondi</h2>
+            <p class="small">La persona ${choice}.</p>
+            ${where.length ? `<p class="small">La risposta arriverà:</p><ul class="small" style="margin:0 0 4px 18px">${where.map((w) => `<li>${w}</li>`).join('')}</ul>`
+              : `<p class="notice warn">${icon('info')}<span>Non c’è modo di far arrivare una risposta: il messaggio non ha un’email e il collegamento con il browser di chi ha scritto non è più disponibile (messaggi precedenti a questa funzione o arrivati da un browser che ha cancellato i dati).</span></p>`}
+            ${canReply ? `<div class="field"><label for="reply">Testo della risposta</label><textarea id="reply" rows="5" maxlength="3000" placeholder="Scrivi qui la risposta del team Busa"></textarea></div>
+              <div class="row"><button class="btn" id="send-reply">${icon('send')}Invia la risposta</button>
+              ${via === 'email' && x.email ? `<a class="btn secondary" href="mailto:${esc(x.email)}?subject=${encodeURIComponent('Risposta dal team MÖVAT!')}">${icon('reply')}Rispondi con la tua posta</a>` : ''}</div>`
+              : via === 'email' && x.email ? `<a class="btn" href="mailto:${esc(x.email)}?subject=${encodeURIComponent('Risposta dal team MÖVAT!')}">${icon('reply')}Rispondi con la tua posta</a>` : ''}
+          </div>
+        </div>
         <aside><div class="panel form">
-          <div class="field"><span class="label">Risposta</span>${x.wantsReply ? `<p>La persona chiede una risposta a <b>${esc(x.email)}</b> <span class="muted">(indirizzo non verificato)</span>.</p>
-            <a class="btn" href="mailto:${esc(x.email)}?subject=${encodeURIComponent('Risposta dal team MÖVAT!')}">${icon('reply')}Rispondi con la tua posta</a>` : `<p class="muted">Nessuna risposta richiesta${x.email ? `; email indicata: ${esc(x.email)}` : ''}.</p>`}</div>
           <div class="field"><label for="note">Note interne</label><textarea id="note" rows="3">${esc(x.adminNote || '')}</textarea></div>
           <div class="row"><select id="st">${Object.entries(MSG_STATUS).map(([k, l]) => `<option value="${k}" ${k === x.status ? 'selected' : ''}>${l}</option>`).join('')}</select>
             <button class="btn" id="save">${icon('save')}Salva</button></div>
           <button class="btn danger" id="del">${icon('delete')}Elimina il messaggio</button>
         </div></aside>
       </div>`;
+    document.getElementById('send-reply')?.addEventListener('click', async (e) => {
+      const text = document.getElementById('reply').value.trim();
+      if (!text) return toast('Scrivi la risposta', true);
+      const sendEmail = via === 'email' && !!x.email && mail;
+      const r = await act(e.currentTarget, () => api('POST', `messages/${encodeURIComponent(x.id)}/reply`, { text, sendEmail }));
+      if (!r) return;
+      toast(r.emailed ? 'Risposta inviata via email e visibile nell’app' : r.inApp ? 'Risposta visibile nell’app' : 'Risposta registrata', false);
+      route();
+    });
     document.getElementById('save').onclick = async (e) => { if (await act(e.currentTarget, () => api('PUT', 'messages/' + encodeURIComponent(x.id), { status: document.getElementById('st').value, adminNote: document.getElementById('note').value }), 'Messaggio aggiornato')) route(); };
     document.getElementById('del').onclick = async (e) => { if (confirm('Eliminare definitivamente questo messaggio?') && await act(e.currentTarget, () => api('DELETE', 'messages/' + encodeURIComponent(x.id)), 'Messaggio eliminato')) go('#/messaggi'); };
   }

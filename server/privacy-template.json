@@ -27,7 +27,7 @@
     },
     {
       "title": "Scriverci dal modulo contatti",
-      "text": "Nella sezione FAQ puoi inviarci domande o segnalazioni. Raccogliamo l’argomento, il testo del messaggio e, solo se chiedi una risposta, il tuo indirizzo email (in quel caso è obbligatorio, altrimenti non potremmo risponderti).\n\nI messaggi sono visibili solo al team Busa. Non inviamo copie del messaggio all’indirizzo che indichi: ti risponderemo direttamente noi. Il team riceve un avviso via email quando arriva un nuovo messaggio.\n\nSe preferisci, puoi scriverci direttamente dalla tua app di posta all’indirizzo indicato sotto il modulo: in quel caso tratteremo i dati contenuti nella tua email per risponderti."
+      "text": "Nella sezione FAQ puoi inviarci domande o segnalazioni. Raccogliamo l’argomento e il testo del messaggio, e scegli tu come ricevere la risposta:\n• qui nell’app: la risposta compare nella pagina Contatti quando apri l’app dallo stesso browser, riconosciuto dal cookie tecnico “movat_aid” (non serve l’email);\n• via email: in quel caso l’indirizzo è obbligatorio e ti scriviamo lì (la risposta compare anche nell’app);\n• nessuna risposta, per una semplice segnalazione.\n\nI messaggi sono visibili solo al team Busa. Non inviamo copie del messaggio all’indirizzo che indichi: riceverai solo la risposta del team. Il team riceve un avviso via email quando arriva un nuovo messaggio.\n\nSe preferisci, puoi scriverci direttamente dalla tua app di posta all’indirizzo indicato sotto il modulo: in quel caso tratteremo i dati contenuti nella tua email per risponderti."
     },
     {
       "title": "Condividere, scaricare e stampare",
@@ -55,7 +55,7 @@
     },
     {
       "title": "Per quanto tempo conserviamo i dati",
-      "text": "• Voti: finché il voto o il contenuto votato esistono; l’impronta della rete viene cancellata dopo 30 giorni.\n• Proposte pubblicate: finché restano pubblicate nell’app o finché non ci chiedi di toglierle.\n• Proposte non pubblicate: finché il team Busa non le elimina; l’email delle proposte rifiutate viene cancellata dopo 180 giorni.\n• Impronte del browser e della rete legate a proposte e messaggi: 30 giorni.\n• Link di conferma dell’email: 48 ore.\n• Messaggi del modulo contatti: 365 giorni.\n• Contatori usati per limitare gli invii: al massimo 24 ore.\n• Cookie “movat_aid”: 180 giorni.\n• Copie di sicurezza (backup): [DA COMPLETARE: durata e luogo di conservazione dei backup]."
+      "text": "• Voti: finché il voto o il contenuto votato esistono; l’impronta della rete viene cancellata dopo 30 giorni.\n• Proposte pubblicate: finché restano pubblicate nell’app o finché non ci chiedi di toglierle.\n• Proposte non pubblicate: finché il team Busa non le elimina; l’email delle proposte rifiutate viene cancellata dopo 180 giorni.\n• Impronte del browser e della rete legate alle proposte: 30 giorni. Per i messaggi del modulo contatti l’impronta della rete si cancella dopo 30 giorni, quella del browser resta finché esiste il messaggio, per mostrarti la risposta nell’app.\n• Link di conferma dell’email: 48 ore.\n• Messaggi del modulo contatti: 365 giorni.\n• Contatori usati per limitare gli invii: al massimo 24 ore.\n• Cookie “movat_aid”: 180 giorni.\n• Copie di sicurezza (backup): [DA COMPLETARE: durata e luogo di conservazione dei backup]."
     },
     {
       "title": "Minori",
