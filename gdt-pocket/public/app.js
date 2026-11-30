@@ -1,9 +1,10 @@
 // GDT Pocket — app per i giocatori.
 (function () {
-  const { esc, api, toast, modal, confirmBox, lightbox, fmtTime, fmtDay, initials, colorFor, LOGO } = window.GDT;
+  const { esc, api, toast, modal, confirmBox, lightbox, fmtTime, fmtDay, initials, colorFor, LOGO, icon, skeleton, themeToggle } = window.GDT;
   const $app = document.getElementById('app');
   const $bottom = document.getElementById('bottomnav');
   document.getElementById('logo').innerHTML = LOGO;
+  themeToggle(document.getElementById('themeBtn'));
 
   let meta = { ai: { enabled: false }, lanUrls: [] };
   let cleanup = null;
@@ -28,7 +29,7 @@
     if (a === 'g' && b) return gameScreen(b);
     if (a === 'r' && b) return roomScreen(b);
     if (a === 'join') return joinScreen(b || '');
-    $app.innerHTML = '<div class="empty"><span class="big">🧭</span>Pagina non trovata. <a href="#/">Torna ai giochi</a></div>';
+    $app.innerHTML = `<div class="empty"><span class="big">${icon('compass')}</span>Pagina non trovata.<br><a class="btn primary" href="#/">Torna ai giochi</a></div>`;
   }
   window.addEventListener('hashchange', router);
 
@@ -44,31 +45,31 @@
     $app.innerHTML = `
       <section class="hero">
         <div>
-          <h1>I tuoi giochi da tavolo, in tasca</h1>
-          <p>Scegli un gioco per usare mazzi, dadi, punteggi e regolamenti, oppure entra nella stanza di un amico con il codice.</p>
+          <div class="kicker">Companion app per giochi da tavolo</div>
+          <h1 style="margin-top:.5rem">I tuoi giochi, <em>in tasca</em></h1>
+          <p>Mazzi, dadi, punteggi e regolamenti sempre a portata di mano. Scegli un gioco, oppure entra nella stanza di chi ti ha invitato con il codice.</p>
+          <form class="join" id="joinform">
+            <input class="input" id="joincode" maxlength="6" placeholder="CODICE" autocomplete="off" aria-label="Codice stanza">
+            <button class="btn primary">${icon('door')} Entra</button>
+          </form>
         </div>
-        <form class="join" id="joinform">
-          <input class="input" id="joincode" maxlength="6" placeholder="CODICE" autocomplete="off" aria-label="Codice stanza">
-          <button class="btn primary">Entra</button>
-        </form>
+        <div class="hero-art" aria-hidden="true"><span class="s s1"></span><span class="s s2"></span><span class="s s3"></span><span class="s s4"></span></div>
       </section>
-      <div class="panel">
-        <div class="panel-h"><h2>Giochi</h2><span class="spacer"></span><input class="input sm" id="gamefilter" type="search" placeholder="Filtra…" style="max-width:200px"></div>
-        <div class="panel-b" id="games"><div class="empty"><span class="spinner"></span></div></div>
-      </div>
-      <div id="recent"></div>`;
+      <div id="recent"></div>
+      <div class="section-title"><h2>Giochi</h2><span class="squig" aria-hidden="true"></span><span class="spacer"></span><input class="input sm" id="gamefilter" type="search" placeholder="Filtra…" style="max-width:220px" aria-label="Filtra i giochi"></div>
+      <div id="games">${skeleton('cards', 5)}</div>`;
     document.getElementById('joinform').addEventListener('submit', (e) => {
       e.preventDefault();
       const c = document.getElementById('joincode').value.trim().toUpperCase();
       if (c.length >= 4) location.hash = `#/join/${c}`;
     });
     let games = [];
-    try { games = await api('/api/games'); } catch (e) { document.getElementById('games').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    try { games = await api('/api/games'); } catch (e) { document.getElementById('games').innerHTML = `<div class="empty"><span class="big">${icon('alert')}</span>${esc(e.message)}</div>`; return; }
     const draw = (q = '') => {
       const list = games.filter((g) => g.name.toLowerCase().includes(q.toLowerCase()));
       document.getElementById('games').innerHTML = list.length ? `<div class="games">${list.map(gameCard).join('')}</div>`
-        : games.length ? '<div class="empty">Nessun gioco corrisponde alla ricerca.</div>'
-          : '<div class="empty"><span class="big">🎲</span>Non ci sono ancora giochi.<br>Creali dal <a href="/admin/">CMS</a>.</div>';
+        : games.length ? `<div class="panel"><div class="empty"><span class="big">${icon('search')}</span>Nessun gioco corrisponde alla ricerca.</div></div>`
+          : `<div class="panel"><div class="empty"><span class="big">${icon('dice')}</span>Non ci sono ancora giochi. Creali dal CMS: copertina, mazzi, dadi e manuali.<br><a class="btn primary" href="/admin/">Apri il CMS</a></div></div>`;
     };
     const f = document.getElementById('gamefilter');
     f.value = topsearch.value;
@@ -77,21 +78,21 @@
     // Stanze recenti in cui si è entrati da questo dispositivo
     const rooms = JSON.parse(store.get('gdt.rooms') || '[]').slice(0, 5);
     if (rooms.length) {
-      document.getElementById('recent').innerHTML = `<div class="panel"><div class="panel-h"><h2>Le tue stanze recenti</h2></div><div class="panel-b row">${rooms.map((r) => `<a class="btn" href="#/r/${esc(r.tableId)}"><span class="roomcode" style="font-size:15px">${esc(r.code)}</span> ${esc(r.game || '')}</a>`).join('')}</div></div>`;
+      document.getElementById('recent').innerHTML = `<div class="panel" style="margin-bottom:2.5rem"><div class="panel-h"><h2>Le tue stanze recenti</h2></div><div class="panel-b row">${rooms.map((r) => `<a class="btn" href="#/r/${esc(r.tableId)}"><span class="roomcode" style="font-size:.95rem">${esc(r.code)}</span> ${esc(r.game || '')}</a>`).join('')}</div></div>`;
     }
   }
 
   function gameCard(g) {
-    const players = g.minPlayers || g.maxPlayers ? `👥 ${g.minPlayers || '?'}${g.maxPlayers && g.maxPlayers !== g.minPlayers ? '–' + g.maxPlayers : ''}` : '';
+    const players = g.minPlayers || g.maxPlayers ? `${icon('users')} ${g.minPlayers || '?'}${g.maxPlayers && g.maxPlayers !== g.minPlayers ? '–' + g.maxPlayers : ''}` : '';
     return `<a class="game-card" href="#/g/${esc(g.id)}">
       <div class="cover" style="${g.cover ? `background-image:url('${esc(g.cover)}')` : `background:${esc(g.color || colorFor(g.name))}`}">${g.cover ? '' : `<span class="ph">${esc(initials(g.name))}</span>`}</div>
       <div class="info">
         <h3>${esc(g.name)}</h3>
-        <div class="meta">${players ? `<span>${players}</span>` : ''}${g.duration ? `<span>⏱ ${esc(g.duration)}</span>` : ''}${g.year ? `<span>${esc(g.year)}</span>` : ''}</div>
+        <div class="meta">${players ? `<span>${players}</span>` : ''}${g.duration ? `<span>${icon('clock')} ${esc(g.duration)}</span>` : ''}${g.year ? `<span>${esc(g.year)}</span>` : ''}</div>
         <div class="tags">
-          ${g.counts.decks ? `<span class="tag orange">🃏 ${g.counts.decks}</span>` : ''}
-          ${g.counts.dice ? `<span class="tag navy">🎲 ${g.counts.dice}</span>` : ''}
-          ${g.counts.manuals ? `<span class="tag green">📖 ${g.counts.manuals}</span>` : ''}
+          ${g.counts.decks ? `<span class="tag orange">${icon('cards')} ${g.counts.decks}</span>` : ''}
+          ${g.counts.dice ? `<span class="tag navy">${icon('dice')} ${g.counts.dice}</span>` : ''}
+          ${g.counts.manuals ? `<span class="tag green">${icon('book')} ${g.counts.manuals}</span>` : ''}
         </div>
       </div>
     </a>`;
@@ -103,7 +104,7 @@
       <div class="panel-h"><h2>Entra in una stanza</h2></div>
       <div class="panel-b" id="joinbody">
         <form id="codeform" class="row nowrap">
-          <input class="input" id="code" maxlength="6" placeholder="Codice della stanza" value="${esc(code)}" style="text-transform:uppercase;letter-spacing:3px;font-weight:700" autocomplete="off">
+          <input class="input" id="code" maxlength="6" placeholder="Codice della stanza" value="${esc(code)}" style="text-transform:uppercase;letter-spacing:.3em;font-weight:700;font-family:var(--mono)" autocomplete="off">
           <button class="btn primary">Avanti</button>
         </form>
         <p class="muted small">Il codice è mostrato sullo schermo di chi ha creato la stanza. Puoi anche inquadrare il QR code con la fotocamera del telefono.</p>
@@ -113,15 +114,15 @@
     codeform.addEventListener('submit', (e) => { e.preventDefault(); const c = document.getElementById('code').value.trim().toUpperCase(); if (c) location.hash = `#/join/${c}`; });
     if (!code) return;
     const step = document.getElementById('joinstep');
-    step.innerHTML = '<div class="empty"><span class="spinner"></span></div>';
+    step.innerHTML = skeleton();
     let room;
-    try { room = await api(`/api/rooms/${encodeURIComponent(code)}`); } catch (e) { step.innerHTML = `<div class="empty">⚠️ ${esc(e.message)}</div>`; return; }
-    if (room.closed) { step.innerHTML = '<div class="empty">Questa stanza è stata chiusa.</div>'; return; }
+    try { room = await api(`/api/rooms/${encodeURIComponent(code)}`); } catch (e) { step.innerHTML = `<div class="empty"><span class="big">${icon('alert')}</span>${esc(e.message)}</div>`; return; }
+    if (room.closed) { step.innerHTML = `<div class="empty"><span class="big">${icon('ban')}</span>Questa stanza è stata chiusa.</div>`; return; }
     const existing = store.get(`gdt.room.${room.tableId}`);
     step.innerHTML = `
       <div class="row" style="margin:14px 0">
-        <div class="thumb" style="width:64px;height:64px;border-radius:6px;background:${room.game && room.game.cover ? `url('${esc(room.game.cover)}') center/cover` : 'var(--navy-2)'}"></div>
-        <div><div class="muted small">Stanza <b class="roomcode" style="font-size:15px">${esc(room.code)}</b></div><h2 style="font-size:20px">${esc(room.game ? room.game.name : '')}</h2></div>
+        <div class="thumb" style="width:64px;height:64px;border-radius:8px;box-shadow:4px 4px 0 var(--pink);background:${room.game && room.game.cover ? `url('${esc(room.game.cover)}') center/cover` : 'var(--navy-2)'}"></div>
+        <div><div class="muted small">Stanza <b class="roomcode" style="font-size:.95rem">${esc(room.code)}</b></div><h2 style="font-size:1.4rem">${esc(room.game ? room.game.name : '')}</h2></div>
       </div>
       ${existing ? `<div class="answer" style="margin-bottom:12px">Sei già entrato in questa stanza da questo dispositivo. <a class="btn sm primary" href="#/r/${esc(room.tableId)}">Torna alla stanza</a></div>` : ''}
       <form id="jf">
@@ -129,13 +130,13 @@
         <div class="field"><label class="f">Squadra</label>
           <select class="input" name="teamId">
             ${room.teams.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}
-            <option value="">➕ Crea una nuova squadra</option>
+            <option value="">+ Crea una nuova squadra</option>
             <option value="__none">Nessuna squadra (spettatore)</option>
           </select></div>
         <div class="field" id="newteam"><label class="f">Nome della nuova squadra</label><input class="input" name="teamName" maxlength="40"></div>
         <div class="field"><label class="f">Giocatori della squadra (facoltativo)</label><textarea class="input" name="players" placeholder="Un nome per riga"></textarea>
           <div class="hint">Verranno aggiunti alla classifica della tua squadra.</div></div>
-        <button class="btn primary lg block">Entra nella stanza</button>
+        <button class="btn primary lg block">${icon('door')} Entra nella stanza</button>
       </form>`;
     const jf = document.getElementById('jf');
     const sel = jf.teamId;
@@ -167,26 +168,26 @@
 
   // ---------- Schermata di gioco (locale) ----------
   async function gameScreen(gameId) {
-    $app.innerHTML = '<div class="empty"><span class="spinner"></span></div>';
+    $app.innerHTML = skeleton('block', 5);
     try {
       const saved = store.get(`gdt.local.${gameId}`);
       const r = await api(`/api/games/${gameId}/local`, { method: 'POST', body: { tableId: saved } });
       store.set(`gdt.local.${gameId}`, r.tableId);
       tableScreen({ gameId, tableId: r.tableId, token: null });
     } catch (e) {
-      $app.innerHTML = `<div class="empty"><span class="big">⚠️</span>${esc(e.message)}<br><a href="#/">Torna ai giochi</a></div>`;
+      $app.innerHTML = `<div class="empty"><span class="big">${icon('alert')}</span>${esc(e.message)}<br><a class="btn primary" href="#/">Torna ai giochi</a></div>`;
     }
   }
 
   async function roomScreen(tableId) {
     const token = store.get(`gdt.room.${tableId}`);
-    if (!token) { $app.innerHTML = '<div class="empty"><span class="big">🔑</span>Non sei ancora entrato in questa stanza da questo dispositivo.<br><a href="#/join">Entra con il codice</a></div>'; return; }
-    $app.innerHTML = '<div class="empty"><span class="spinner"></span></div>';
+    if (!token) { $app.innerHTML = `<div class="empty"><span class="big">${icon('key')}</span>Da questo dispositivo non sei ancora nella stanza.<br><a class="btn primary" href="#/join">Entra con il codice</a></div>`; return; }
+    $app.innerHTML = skeleton('block', 5);
     try {
       const st = await api(`/api/tables/${tableId}?token=${encodeURIComponent(token)}`);
       tableScreen({ gameId: st.gameId, tableId, token, initial: st });
     } catch (e) {
-      $app.innerHTML = `<div class="empty"><span class="big">⚠️</span>${esc(e.message)}<br><a href="#/join">Entra con il codice</a></div>`;
+      $app.innerHTML = `<div class="empty"><span class="big">${icon('alert')}</span>${esc(e.message)}<br><a class="btn primary" href="#/join">Entra con il codice</a></div>`;
     }
   }
 
@@ -219,7 +220,7 @@
       <section class="game-head">
         <div class="thumb" style="${game.cover ? `background-image:url('${esc(game.cover)}')` : `background:${esc(game.color || colorFor(game.name))}`}"></div>
         <div class="grow">
-          <div class="small" style="color:#ff9a66;font-weight:600;text-transform:uppercase;letter-spacing:.5px" id="modeLabel"></div>
+          <div class="kicker" id="modeLabel"></div>
           <h1>${esc(game.name)}</h1>
           <div class="meta">
             ${game.minPlayers || game.maxPlayers ? `<span>Giocatori <b>${esc(game.minPlayers || '?')}${game.maxPlayers && game.maxPlayers !== game.minPlayers ? '–' + esc(game.maxPlayers) : ''}</b></span>` : ''}
@@ -237,7 +238,7 @@
         <div id="main">
           <div data-tab="table">
             <div class="panel" id="decksPanel"><div class="panel-h"><h2>Mazzi di carte</h2></div><div class="panel-b tight" id="decks"></div></div>
-            <div class="panel" id="dicePanel"><div class="panel-h"><h2>Dadi</h2><span class="spacer"></span><button class="btn sm navy" id="rollAll">🎲 Lancia tutti</button></div><div id="dice"></div></div>
+            <div class="panel" id="dicePanel"><div class="panel-h"><h2>Dadi</h2><span class="spacer"></span><button class="btn sm navy" id="rollAll">${icon('dice')} Lancia tutti</button></div><div id="dice"></div></div>
           </div>
           <div data-tab="scores">
             <div class="panel"><div class="panel-h"><h2>Squadre, giocatori e punteggi</h2><span class="spacer"></span><span id="scoreActions"></span></div>
@@ -249,7 +250,7 @@
           <div data-tab="manuals">
             <div class="panel"><div class="panel-h"><h2>Chiedi alle regole</h2><span class="spacer"></span><span id="aiBadge"></span></div>
               <div class="panel-b">
-                <form class="ask" id="askForm"><input class="input" id="askInput" placeholder="Es. Cosa succede se il mazzo finisce?" maxlength="1000" autocomplete="off"><button class="btn primary">Cerca</button></form>
+                <form class="ask" id="askForm"><input class="input" id="askInput" placeholder="Es. Cosa succede se il mazzo finisce?" maxlength="1000" autocomplete="off"><button class="btn primary">${icon('search')} Cerca</button></form>
                 <div id="askOut"></div>
               </div>
             </div>
@@ -258,10 +259,10 @@
           <div data-tab="room">
             <div class="panel"><div class="panel-h"><h2>Messaggi</h2></div>
               <div class="panel-b">
-                <form class="ask" id="chatForm"><input class="input" id="chatInput" maxlength="300" placeholder="Scrivi un messaggio a tutti…" autocomplete="off"><button class="btn navy">Invia</button></form>
+                <form class="ask" id="chatForm"><input class="input" id="chatInput" maxlength="300" placeholder="Scrivi un messaggio a tutti…" autocomplete="off"><button class="btn navy">${icon('message')} Invia</button></form>
                 <form class="ask" id="notifyForm" style="margin-top:8px" hidden>
                   <select class="input" id="notifyTarget" style="max-width:170px"></select>
-                  <input class="input" id="notifyInput" maxlength="300" placeholder="Notifica del master (es. Fase di raccolta!)" autocomplete="off"><button class="btn primary">📣 Notifica</button>
+                  <input class="input" id="notifyInput" maxlength="300" placeholder="Notifica del master (es. Fase di raccolta!)" autocomplete="off"><button class="btn primary">${icon('megaphone')} Notifica</button>
                 </form>
               </div>
               <ul class="hist" id="chatList"></ul>
@@ -269,22 +270,22 @@
             <div class="panel"><div class="panel-h"><h2>Partecipanti</h2></div><div class="panel-b tight" id="participants"></div></div>
             <div class="panel" id="hostPanel" hidden><div class="panel-h"><h2>Strumenti del master</h2></div>
               <div class="panel-b row">
-                <button class="btn" id="rulesBtn">⚙️ Regole della stanza</button>
-                <button class="btn" id="invite2">📱 Invita (QR)</button>
-                <button class="btn danger" id="resetAllBtn">↺ Azzera partita</button>
-                <button class="btn danger" id="closeRoomBtn">⛔ Chiudi stanza</button>
+                <button class="btn" id="rulesBtn">${icon('sliders')} Regole della stanza</button>
+                <button class="btn" id="invite2">${icon('qr')} Invita (QR)</button>
+                <button class="btn danger" id="resetAllBtn">${icon('reset')} Azzera partita</button>
+                <button class="btn danger" id="closeRoomBtn">${icon('ban')} Chiudi stanza</button>
               </div>
             </div>
           </div>
           <div data-tab="history">
-            <div class="panel"><div class="panel-h"><h2>Cronologia</h2><span class="spacer"></span><button class="btn sm" id="noteBtn">✎ Nota</button></div>
+            <div class="panel"><div class="panel-h"><h2>Cronologia</h2><span class="spacer"></span><button class="btn sm" id="noteBtn">${icon('note')} Nota</button></div>
               <div id="histFilters"></div>
               <div class="panel-b tight" id="historyMain"></div>
             </div>
           </div>
         </div>
         <aside class="side" id="side">
-          <div class="panel"><div class="panel-h"><h3>Ultime azioni</h3><span class="spacer"></span><button class="btn sm ghost" data-goto="history">Tutte ›</button></div>
+          <div class="panel"><div class="panel-h"><h3>Ultime azioni</h3><span class="spacer"></span><button class="btn sm ghost" data-goto="history">Tutte ${icon('chevronRight')}</button></div>
             <div class="panel-b tight" id="historySide"></div></div>
         </aside>
       </div>`;
@@ -310,20 +311,20 @@
     // ---- Tabs ----
     function tabsList() {
       const t = [
-        { id: 'table', label: 'Tavolo', icon: '🃏' },
-        { id: 'scores', label: 'Punteggi', icon: '🏆' },
+        { id: 'table', label: 'Tavolo', icon: 'cards' },
+        { id: 'scores', label: 'Punteggi', icon: 'trophy' },
       ];
-      if (!isRoom() || me().isHost || st.rules.showManuals) t.push({ id: 'manuals', label: 'Regole', icon: '📖' });
-      if (isRoom()) t.push({ id: 'room', label: 'Stanza', icon: '💬', badge: unread });
-      t.push({ id: 'history', label: 'Cronologia', icon: '🕘' });
+      if (!isRoom() || me().isHost || st.rules.showManuals) t.push({ id: 'manuals', label: 'Regole', icon: 'book' });
+      if (isRoom()) t.push({ id: 'room', label: 'Stanza', icon: 'message', badge: unread });
+      t.push({ id: 'history', label: 'Cronologia', icon: 'history' });
       return t;
     }
     function renderTabs() {
       const list = tabsList();
       if (!list.some((x) => x.id === tab)) tab = 'table';
-      $('tabs').innerHTML = list.map((x) => `<button data-t="${x.id}" class="${x.id === tab ? 'active' : ''}">${x.label}${x.badge ? `<span class="count">${x.badge}</span>` : ''}</button>`).join('');
+      $('tabs').innerHTML = list.map((x) => `<button data-t="${x.id}" class="${x.id === tab ? 'active' : ''}">${icon(x.icon)}${x.label}${x.badge ? `<span class="count">${x.badge}</span>` : ''}</button>`).join('');
       $bottom.hidden = false;
-      $bottom.innerHTML = list.map((x) => `<button data-t="${x.id}" class="${x.id === tab ? 'active' : ''}"><span class="i">${x.icon}</span>${x.label}${x.badge ? `<span class="badge">${x.badge}</span>` : ''}</button>`).join('');
+      $bottom.innerHTML = list.map((x) => `<button data-t="${x.id}" class="${x.id === tab ? 'active' : ''}"><span class="i">${icon(x.icon)}</span>${x.label}${x.badge ? `<span class="badge">${x.badge}</span>` : ''}</button>`).join('');
       document.querySelectorAll('#main > [data-tab]').forEach((el) => { el.hidden = el.dataset.tab !== tab; });
       $('side').hidden = tab === 'history';
     }
@@ -342,20 +343,20 @@
     function renderHead() {
       $('modeLabel').textContent = isRoom() ? (me().isHost ? 'Stanza multigiocatore · sei il master' : `Stanza multigiocatore · ${me().name}`) : 'Partita su questo dispositivo';
       if (isRoom()) {
-        $('headActions').innerHTML = `${me().isHost ? '<button class="btn primary" data-invite>📱 Invita giocatori</button>' : ''}<a class="btn" href="#/g/${esc(game.id)}">Esci dalla stanza</a>`;
+        $('headActions').innerHTML = `${me().isHost ? `<button class="btn primary" data-invite>${icon('qr')} Invita giocatori</button>` : ''}<a class="btn" href="#/g/${esc(game.id)}">${icon('door')} Esci dalla stanza</a>`;
       } else {
-        $('headActions').innerHTML = `<button class="btn primary" id="mkRoom">👥 Crea stanza multigiocatore</button><button class="btn" id="newGame">↺ Nuova partita</button>`;
+        $('headActions').innerHTML = `<button class="btn primary" id="mkRoom">${icon('users')} Crea stanza multigiocatore</button><button class="btn" id="newGame">${icon('reset')} Nuova partita</button>`;
         $('mkRoom').onclick = createRoom;
         $('newGame').onclick = newLocalGame;
       }
       if (isRoom()) {
         $('roomstrip').innerHTML = `<div class="roomstrip">
-          <span>Codice stanza</span><span class="roomcode">${esc(st.code)}</span>
-          <span class="tag">${st.participants.length} ${st.participants.length === 1 ? 'dispositivo' : 'dispositivi'}</span>
+          <span class="kicker" style="color:var(--yellow-ink)">Codice stanza</span><span class="roomcode">${esc(st.code)}</span>
+          <span class="tag">${icon('phone')} ${st.participants.length} ${st.participants.length === 1 ? 'dispositivo' : 'dispositivi'}</span>
           ${me().teamId ? `<span class="tag navy"><span class="dot" style="background:${esc((st.teams.find((x) => x.id === me().teamId) || {}).color)}"></span> ${esc((st.teams.find((x) => x.id === me().teamId) || {}).name || '')}</span>` : ''}
           ${st.closed ? '<span class="tag red">Stanza chiusa</span>' : ''}
           <span class="grow"></span>
-          <button class="btn sm" data-invite>Mostra QR</button>
+          <button class="btn sm" data-invite>${icon('qr')} Mostra QR</button>
         </div>`;
       } else $('roomstrip').innerHTML = '';
     }
@@ -377,10 +378,10 @@
         body: `<div class="center">
           <p class="muted" style="margin-top:0">Inquadra il QR code con la fotocamera oppure apri l'app e inserisci il codice.</p>
           <div class="qr">${svg}</div>
-          <div class="roomcode" style="font-size:34px">${esc(st.code)}</div>
+          <div class="roomcode" style="font-size:2rem;margin-top:.8rem">${esc(st.code)}</div>
           <p class="small"><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a></p>
           ${/localhost|127\./.test(u) ? '<p class="small" style="color:var(--red)">Attenzione: questo indirizzo funziona solo su questo computer. Imposta PUBLIC_URL sul server o apri l\'app con l\'indirizzo di rete.</p>' : ''}
-          <button class="btn" id="copyLink">Copia link</button>
+          <button class="btn" id="copyLink">${icon('copy')} Copia link</button>
         </div>`,
       }).el.querySelector('#copyLink').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(u).then(() => toast('Link copiato', 'ok')); };
     }
@@ -418,19 +419,19 @@
       const cur = st.turn.current;
       const mine = isRoom() && cur && cur.kind === 'team' && cur.id === me().teamId;
       const canPass = !isRoom() || me().isHost || mine;
-      const asOptions = !isRoom() ? `<select class="input sm" id="actingAs" style="max-width:190px;background:#fff;color:var(--text)" title="A nome di chi vengono registrate le azioni">
+      const asOptions = !isRoom() ? `<select class="input sm" id="actingAs" title="A nome di chi vengono registrate le azioni">
           <option value="">Azioni: di turno (${esc(cur.name)})</option>
           ${[...st.teams, ...st.players].map((x) => `<option value="${esc(x.name)}" ${actingAs === x.name ? 'selected' : ''}>Azioni: ${esc(x.name)}</option>`).join('')}
           <option value="Tavolo" ${actingAs === 'Tavolo' ? 'selected' : ''}>Azioni: Tavolo</option>
         </select>` : '';
       $('turnbar').innerHTML = `<div class="turnbar ${mine ? 'mine' : ''}">
-        <span class="small" style="opacity:.8;text-transform:uppercase;letter-spacing:.5px">Round ${st.turn.round}</span>
+        <span class="lbl">Round ${st.turn.round}</span>
         <span>Tocca a</span><span class="who">${esc(cur.name)}</span>
-        ${mine ? '<span class="tag" style="background:#fff;color:var(--orange)">È il tuo turno!</span>' : ''}
+        ${mine ? `<span class="tag yellow">${icon('bell')} È il tuo turno!</span>` : ''}
         <span class="grow"></span>
         ${asOptions}
-        ${!isRoom() || me().isHost ? '<button class="btn sm" data-turn="prevTurn" title="Turno precedente">‹</button>' : ''}
-        ${canPass ? `<button class="btn sm primary" data-turn="nextTurn">${mine ? 'Fine turno ›' : 'Turno successivo ›'}</button>` : ''}
+        ${!isRoom() || me().isHost ? `<button class="btn sm icon" data-turn="prevTurn" title="Turno precedente" aria-label="Turno precedente">${icon('chevronLeft')}</button>` : ''}
+        ${canPass ? `<button class="btn sm ${mine ? '' : 'primary'}" data-turn="nextTurn">${mine ? 'Fine turno' : 'Turno successivo'} ${icon('skip')}</button>` : ''}
       </div>`;
       const sel = $('actingAs');
       if (sel) sel.onchange = () => { actingAs = sel.value; };
@@ -450,7 +451,7 @@
       const keys = Object.keys(st.decks).filter((k) => deckDefs[st.decks[k].deckId]);
       const visible = keys.filter((k) => !isRoom() || me().isHost || st.decks[k].usable || st.decks[k].drawn.length || st.decks[k].scope === 'team');
       $('decksPanel').hidden = !visible.length && !game.decks.length;
-      if (!visible.length) { $('decks').innerHTML = '<div class="empty"><span class="big">🃏</span>Nessun mazzo per questo gioco.</div>'; return; }
+      if (!visible.length) { $('decks').innerHTML = `<div class="empty"><span class="big">${icon('cards')}</span>Nessun mazzo per questo gioco.</div>`; return; }
       visible.sort((a, b) => {
         const A = st.decks[a]; const B = st.decks[b];
         return (B.owner === me().teamId) - (A.owner === me().teamId) || game.decks.findIndex((d) => d.id === A.deckId) - game.decks.findIndex((d) => d.id === B.deckId);
@@ -461,10 +462,10 @@
         const can = s.usable;
         const top = s.discard[s.discard.length - 1];
         const tags = [];
-        if (s.ownerName) tags.push(`<span class="tag navy">Squadra ${esc(s.ownerName)}</span>`);
-        if (isRoom() && s.scope === 'host') tags.push('<span class="tag">Solo master</span>');
-        if (isRoom() && s.visibility === 'owner') tags.push('<span class="tag orange">Pescate private</span>');
-        if (!can) tags.push('<span class="tag red">Non puoi usarlo</span>');
+        if (s.ownerName) tags.push(`<span class="tag navy">${icon('users')} ${esc(s.ownerName)}</span>`);
+        if (isRoom() && s.scope === 'host') tags.push(`<span class="tag yellow">${icon('crown')} Solo master</span>`);
+        if (isRoom() && s.visibility === 'owner') tags.push(`<span class="tag orange">${icon('eyeOff')} Pescate private</span>`);
+        if (!can) tags.push(`<span class="tag red">${icon('ban')} Non puoi usarlo</span>`);
         return `<div class="deck ratio-${esc(d.ratio || 'portrait')}" data-deck="${esc(k)}">
           <div class="deck-top">
             <div class="pile ${s.drawCount > 1 ? 'stacked' : ''}">
@@ -473,27 +474,27 @@
             </div>
             <div class="pile">
               ${top ? cardImg(top, 'data-a="viewDiscard" title="Vedi gli scarti"') : '<div class="card-img empty-slot"></div>'}
-              ${s.discard.length ? `<span class="cnt" style="background:var(--navy-2)">${s.discard.length}</span>` : ''}<div class="lbl">Scarti</div>
+              ${s.discard.length ? `<span class="cnt alt">${s.discard.length}</span>` : ''}<div class="lbl">Scarti</div>
             </div>
             <div class="deck-ctrl">
               <h3>${esc(d.name)} ${tags.join(' ')}</h3>
               ${d.description ? `<div class="muted small">${esc(d.description)}</div>` : ''}
-              <div class="muted small" style="margin-top:4px">${d.cards.length} carte in totale · ${s.drawCount} nel mazzo · ${s.drawn.length} pescate · ${s.discard.length} scartate</div>
+              <div class="stat">${d.cards.length} carte in totale · ${s.drawCount} nel mazzo · ${s.drawn.length} pescate · ${s.discard.length} scartate</div>
               ${can ? `<div class="btns">
-                <button class="btn primary" data-a="draw1">Pesca 1</button>
+                <button class="btn primary" data-a="draw1">${icon('cards')} Pesca 1</button>
                 <span class="row nowrap" style="gap:4px"><input class="input sm" type="number" min="1" max="100" value="3" style="width:60px" data-n><button class="btn" data-a="drawN">Pesca</button></span>
-                <button class="btn" data-a="shuffle" title="Mescola le carte rimaste nel mazzo">🔀 Mescola</button>
-                <button class="btn" data-a="reshuffleDiscard" ${s.discard.length ? '' : 'disabled'} title="Rimetti gli scarti nel mazzo e mescola">♻️ Rimescola scarti</button>
-                <button class="btn danger" data-a="resetDeck" title="Tutte le carte tornano nel mazzo, mescolate">↺ Ricomincia</button>
+                <button class="btn" data-a="shuffle" title="Mescola le carte rimaste nel mazzo">${icon('shuffle')} Mescola</button>
+                <button class="btn" data-a="reshuffleDiscard" ${s.discard.length ? '' : 'disabled'} title="Rimetti gli scarti nel mazzo e mescola">${icon('recycle')} Rimescola scarti</button>
+                <button class="btn danger" data-a="resetDeck" title="Tutte le carte tornano nel mazzo, mescolate">${icon('reset')} Ricomincia</button>
               </div>` : ''}
             </div>
           </div>
           ${s.drawn.length ? `<div class="drawn">
-            <div class="drawn-h">Carte pescate (${s.drawn.length})<span class="grow"></span>${can && s.drawn.some((x) => !x.hidden) ? '<button class="btn sm" data-a="discardAll">Scarta tutte</button>' : ''}</div>
+            <div class="drawn-h">Carte pescate (${s.drawn.length})<span class="grow"></span>${can && s.drawn.some((x) => !x.hidden) ? `<button class="btn sm" data-a="discardAll">${icon('trash')} Scarta tutte</button>` : ''}</div>
             <div class="drawn-list">${s.drawn.map((c) => `<div class="drawn-card">
               ${c.hidden ? backImg(s.deckId) : cardImg(c.cardId, `data-zoom="${esc(c.uid)}"`)}
               <div class="who" title="${esc(c.by)} · ${fmtTime(c.at)}">${esc(c.by)} · ${fmtTime(c.at).slice(0, 5)}</div>
-              ${can && !c.hidden ? `<div class="acts"><button class="btn" data-a="discard" data-uid="${esc(c.uid)}" title="Scarta">Scarta</button><button class="btn" data-a="returnTop" data-uid="${esc(c.uid)}" title="Rimetti in cima al mazzo">↥</button></div>` : ''}
+              ${can && !c.hidden ? `<div class="acts"><button class="btn" data-a="discard" data-uid="${esc(c.uid)}" title="Scarta">Scarta</button><button class="btn" data-a="returnTop" data-uid="${esc(c.uid)}" title="Rimetti in cima al mazzo" aria-label="Rimetti in cima al mazzo">${icon('toTop')}</button></div>` : ''}
             </div>`).join('')}</div>
           </div>` : ''}
         </div>`;
@@ -548,7 +549,7 @@
           <div class="die-face ${rolling.has(d.id) ? 'rolling' : ''}" style="${d.color ? `border-color:${esc(d.color)};box-shadow:0 3px 0 ${esc(d.color)}` : ''}">${r ? faceHtml(d, r.faceId) : '<span style="opacity:.3">?</span>'}</div>
           <div class="res">${f ? esc(f.label) : '&nbsp;'}</div>
           <div class="by">${r ? `${esc(r.by)} · ${fmtTime(r.at)}` : ''}</div>
-          ${canRoll ? `<button class="btn primary sm" data-roll="${esc(d.id)}" style="margin-top:6px">Lancia</button>` : ''}
+          ${canRoll ? `<button class="btn primary sm" data-roll="${esc(d.id)}" style="margin-top:.4rem">${icon('dice')} Lancia</button>` : ''}
         </div>`;
       }).join('')}</div>`;
     }
@@ -585,35 +586,35 @@
         ${rank ? `<span class="rank">${rank}</span>` : ''}
         <div class="hex ${kind === 'player' && item.teamId ? 'sm' : ''}" style="--c:${esc(item.color || colorFor(item.name))}">${esc(item.score)}</div>
         <div class="grow">
-          <div class="name">${esc(item.name)} ${isCur ? '<span class="tag orange">di turno</span>' : ''}</div>
+          <div class="name">${esc(item.name)} ${isCur ? `<span class="tag orange">${icon('skip')} di turno</span>` : ''}</div>
           ${members.length ? `<div class="players">${members.map((p) => esc(p.name)).join(', ')}</div>` : ''}
         </div>
         ${edit ? `<div class="score-ctrl">
           <button class="btn" data-s="-5">−5</button><button class="btn" data-s="-1">−1</button>
           <input class="input sm" type="number" value="${esc(item.score)}" data-set title="Scrivi il punteggio e premi Invio">
           <button class="btn" data-s="1">+1</button><button class="btn" data-s="5">+5</button>
-          ${manage ? `<button class="btn ghost icon" data-edit title="Modifica">✎</button>` : ''}
+          ${manage ? `<button class="btn ghost icon" data-edit title="Modifica" aria-label="Modifica">${icon('pencil')}</button>` : ''}
         </div>` : ''}
       </div>`;
     }
     function renderScores() {
       if (isRoom() && !me().isHost && !st.rules.showScores) {
-        $('scores').innerHTML = '<div class="empty">Il master ha nascosto i punteggi.</div>';
+        $('scores').innerHTML = `<div class="empty"><span class="big">${icon('eyeOff')}</span>Il master ha nascosto i punteggi.</div>`;
         $('podium').innerHTML = '';
         return;
       }
       const teams = st.teams;
       const loose = st.players.filter((p) => !p.teamId || !teams.some((t) => t.id === p.teamId));
       if (!teams.length && !st.players.length) {
-        $('scores').innerHTML = '<div class="empty"><span class="big">🏆</span>Aggiungi squadre o giocatori per tenere il punteggio e gestire i turni.</div>';
+        $('scores').innerHTML = `<div class="empty"><span class="big">${icon('trophy')}</span>Aggiungi squadre o giocatori qui sotto per tenere il punteggio e gestire i turni.</div>`;
       } else {
         $('scores').innerHTML = teams.map((t) => `<div class="team-block">${scoreRow('team', t)}${st.players.filter((p) => p.teamId === t.id).map((p) => scoreRow('player', p)).join('')}</div>`).join('')
           + loose.map((p) => scoreRow('player', p)).join('');
       }
       const ranked = (teams.length ? teams : st.players).slice().sort((a, b) => b.score - a.score);
       $('podium').innerHTML = ranked.length > 1 ? `<div class="panel-b row" style="border-bottom:1px solid var(--line-2);gap:6px">
-        <span class="small muted" style="text-transform:uppercase;font-weight:600">Classifica</span>
-        ${ranked.map((x, i) => `<span class="tag ${i === 0 ? 'orange' : ''}">${['🥇', '🥈', '🥉'][i] || `${i + 1}°`} ${esc(x.name)} · <b>${esc(x.score)}</b></span>`).join('')}</div>` : '';
+        <span class="kicker">Classifica</span>
+        ${ranked.map((x, i) => `<span class="tag ${i === 0 ? 'orange' : ''}">${i < 3 ? icon('medal') : ''}<span class="mono">${i + 1}°</span> ${esc(x.name)} · <b>${esc(x.score)}</b></span>`).join('')}</div>` : '';
       const manage = !isRoom() || me().isHost || st.rules.playersCanManageTeams;
       const canAddPlayer = manage || (isRoom() && me().teamId);
       $('scoreForms').hidden = !canAddPlayer;
@@ -621,18 +622,18 @@
         $('scoreForms').dataset.built = '1';
         $('scoreForms').dataset.teams = teams.map((t) => t.id + t.name).join();
         $('scoreForms').innerHTML = `<div class="row" style="align-items:flex-start">
-          ${manage ? `<form class="ask grow" id="addTeam" style="min-width:220px"><input class="input" name="name" placeholder="Nuova squadra" maxlength="40"><button class="btn navy">+ Squadra</button></form>` : ''}
+          ${manage ? `<form class="ask grow" id="addTeam" style="min-width:220px"><input class="input" name="name" placeholder="Nuova squadra" maxlength="40"><button class="btn navy">${icon('plus')} Squadra</button></form>` : ''}
           <form class="ask grow" id="addPlayer" style="min-width:260px">
             <input class="input" name="name" placeholder="Nuovo giocatore" maxlength="40">
             ${teams.length ? `<select class="input" name="teamId" style="max-width:150px">${manage ? '<option value="">Senza squadra</option>' : ''}${teams.filter((t) => manage || t.id === me().teamId).map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select>` : ''}
-            <button class="btn navy">+ Giocatore</button></form>
+            <button class="btn navy">${icon('plus')} Giocatore</button></form>
         </div>`;
         const at = $('addTeam');
         if (at) at.onsubmit = async (e) => { e.preventDefault(); if (await act({ type: 'addTeam', name: at.name.value })) at.name.value = ''; };
         const ap = $('addPlayer');
         ap.onsubmit = async (e) => { e.preventDefault(); if (await act({ type: 'addPlayer', name: ap.name.value, teamId: ap.teamId ? ap.teamId.value : (me().teamId || null) })) ap.name.value = ''; };
       }
-      $('scoreActions').innerHTML = !isRoom() ? '<button class="btn sm danger" id="zeroScores">Azzera punteggi</button>' : '';
+      $('scoreActions').innerHTML = !isRoom() ? `<button class="btn sm danger" id="zeroScores">${icon('reset')} Azzera punteggi</button>` : '';
       if ($('zeroScores')) $('zeroScores').onclick = async () => {
         if (!(await confirmBox('Azzerare tutti i punteggi?', 'Azzera'))) return;
         for (const t of st.teams) if (t.score) await act({ type: 'score', target: 'team', id: t.id, set: 0 });
@@ -681,7 +682,7 @@
     }
 
     // ---- Cronologia ----
-    const ICONS = { draw: '🃏', discard: '🗑', return: '↥', shuffle: '🔀', reset: '↺', roll: '🎲', score: '🏆', team: '👥', player: '🙂', edit: '✎', turn: '⏭', notify: '📣', chat: '💬', join: '🚪', note: '📝', system: 'ℹ️' };
+    const ICONS = { draw: 'cards', discard: 'trash', return: 'toTop', shuffle: 'shuffle', reset: 'reset', roll: 'dice', score: 'trophy', team: 'users', player: 'user', edit: 'pencil', turn: 'skip', notify: 'megaphone', chat: 'message', join: 'door', note: 'note', system: 'info' };
     const FILTERS = [['all', 'Tutto'], ['cards', 'Carte'], ['dice', 'Dadi'], ['score', 'Punteggi'], ['msg', 'Turni e messaggi']];
     const inFilter = (e) => histFilter === 'all'
       || (histFilter === 'cards' && ['draw', 'discard', 'return', 'shuffle', 'reset'].includes(e.type))
@@ -691,14 +692,14 @@
     function histItem(e, isNew, withDay) {
       const thumbs = e.cards && e.cards.length ? `<div class="thumbs">${e.cards.map((c, i) => `${cards[c] ? `<img src="${esc(cards[c].image)}" alt="${esc(cards[c].name)}" title="${i + 1}ª: ${esc(cards[c].name)}" data-hcards="${e.id}" data-i="${i}" loading="lazy">` : ''}`).join('')}</div>` : '';
       const dice = e.results ? `<div class="thumbs">${e.results.map((r) => { const d = diceDefs[r.dieId]; const f = d && d.faces.find((x) => x.id === r.faceId); return f && f.image ? `<img src="${esc(f.image)}" alt="${esc(f.label)}" style="aspect-ratio:1">` : ''; }).join('')}</div>` : '';
-      return `<li class="${isNew ? 'new' : ''}"><span class="ic ${esc(e.type)}">${ICONS[e.type] || '•'}</span>
-        <div class="tx">${e.important ? '<b>📣 ' : ''}${esc(e.text)}${e.important ? '</b>' : ''}${thumbs}${dice}</div>
+      return `<li class="${isNew ? 'new' : ''}"><span class="ic ${esc(e.type)}">${icon(ICONS[e.type] || 'dot')}</span>
+        <div class="tx">${e.important ? `<b>${icon('megaphone')} ` : ''}${esc(e.text)}${e.important ? '</b>' : ''}${thumbs}${dice}</div>
         <span class="tm" title="${fmtTime(e.at, true)}">${withDay ? fmtTime(e.at, true).slice(0, 5) + ' ' : ''}${fmtTime(e.at)}</span></li>`;
     }
     function renderHistory(newIds = new Set()) {
       // Pannello laterale: ultime 30 azioni
       const recent = st.history.slice(-30).reverse();
-      $('historySide').innerHTML = recent.length ? `<ul class="hist">${recent.map((e) => histItem(e, newIds.has(e.id))).join('')}</ul>` : '<div class="empty">Nessuna azione</div>';
+      $('historySide').innerHTML = recent.length ? `<ul class="hist">${recent.map((e) => histItem(e, newIds.has(e.id))).join('')}</ul>` : `<div class="empty"><span class="big">${icon('history')}</span>Nessuna azione</div>`;
       if (tab !== 'history') return;
       $('histFilters').innerHTML = `<div class="hist-filter">${FILTERS.map(([k, l]) => `<button class="chip ${histFilter === k ? 'on' : ''}" data-hf="${k}">${l}</button>`).join('')}
         <input class="input sm" id="histSearch" placeholder="Cerca nella cronologia…" value="${esc(histQuery)}" style="max-width:220px;margin-left:auto"></div>`;
@@ -708,10 +709,10 @@
       let html = '';
       for (const e of list) {
         const d = fmtDay(e.at);
-        if (d !== day) { day = d; html += `<li style="background:#f4f5f8;font-weight:600;font-size:12px;text-transform:uppercase;color:var(--muted);padding:5px 12px">${esc(d)}</li>`; }
+        if (d !== day) { day = d; html += `<li class="day">${esc(d)}</li>`; }
         html += histItem(e, newIds.has(e.id));
       }
-      $('historyMain').innerHTML = list.length ? `<ul class="hist">${html}</ul>` : '<div class="empty">Nessuna azione corrisponde ai filtri.</div>';
+      $('historyMain').innerHTML = list.length ? `<ul class="hist">${html}</ul>` : `<div class="empty"><span class="big">${icon('search')}</span>Nessuna azione corrisponde ai filtri.</div>`;
       const hs = $('histSearch');
       hs.oninput = () => { histQuery = hs.value; const pos = hs.selectionStart; renderHistory(); const n = $('histSearch'); n.focus(); n.setSelectionRange(pos, pos); };
     }
@@ -735,7 +736,7 @@
     function renderRoom() {
       if (!isRoom()) return;
       const msgs = st.history.filter((e) => ['chat', 'notify', 'turn', 'join'].includes(e.type)).slice(-80).reverse();
-      $('chatList').innerHTML = msgs.map((e) => histItem(e)).join('') || '<li class="muted">Nessun messaggio</li>';
+      $('chatList').innerHTML = msgs.map((e) => histItem(e)).join('') || '<li class="muted small">Nessun messaggio</li>';
       $('chatForm').hidden = !me().isHost && !st.rules.chat;
       $('notifyForm').hidden = !me().isHost;
       $('hostPanel').hidden = !me().isHost;
@@ -746,7 +747,7 @@
       $('participants').innerHTML = st.participants.map((p) => {
         const team = st.teams.find((t) => t.id === p.teamId);
         return `<div class="score-row"><div class="hex sm" style="--c:${esc(team ? team.color : 'var(--navy-2)')}">${esc(initials(p.name))}</div>
-          <div class="grow"><div class="name">${esc(p.name)} ${p.isHost ? '<span class="tag orange">Master</span>' : ''} ${p.id === me().id ? '<span class="tag">Tu</span>' : ''}</div>
+          <div class="grow"><div class="name">${esc(p.name)} ${p.isHost ? `<span class="tag yellow">${icon('crown')} Master</span>` : ''} ${p.id === me().id ? '<span class="tag">Tu</span>' : ''}</div>
           <div class="players">${team ? `Squadra ${esc(team.name)}` : p.isHost ? 'Gestisce la partita' : 'Spettatore'} · entrato alle ${fmtTime(p.joinedAt).slice(0, 5)}</div></div></div>`;
       }).join('');
     }
@@ -772,12 +773,12 @@
         wide: true,
         body: `<p class="muted" style="margin-top:0">Valgono solo per questa stanza. I valori predefiniti si impostano nel CMS.</p>
           ${toggles.map(([k, l]) => `<label class="check"><input type="checkbox" data-r="${k}" ${r[k] ? 'checked' : ''}> ${esc(l)}</label>`).join('')}
-          ${game.decks.length ? `<h3 style="font-size:15px;margin:14px 0 6px;color:var(--navy)">Mazzi</h3>${game.decks.map((d) => { const x = r.decks[d.id] || {}; return `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line-2)" data-rd="${esc(d.id)}">
+          ${game.decks.length ? `<h3 class="kicker" style="margin:1rem 0 .4rem">Mazzi</h3>${game.decks.map((d) => { const x = r.decks[d.id] || {}; return `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line-2)" data-rd="${esc(d.id)}">
             <label class="check grow" style="padding:0"><input type="checkbox" data-k="enabled" ${x.enabled !== false ? 'checked' : ''}> <b>${esc(d.name)}</b></label>
             <select class="input sm" data-k="scope" style="max-width:200px"><option value="shared" ${x.scope === 'shared' ? 'selected' : ''}>Condiviso da tutti</option><option value="team" ${x.scope === 'team' ? 'selected' : ''}>Un mazzo per squadra</option><option value="host" ${x.scope === 'host' ? 'selected' : ''}>Solo il master</option></select>
             <select class="input sm" data-k="visibility" style="max-width:220px"><option value="public" ${x.visibility !== 'owner' ? 'selected' : ''}>Pescate visibili a tutti</option><option value="owner" ${x.visibility === 'owner' ? 'selected' : ''}>Pescate visibili solo alla squadra</option></select>
           </div>`; }).join('')}` : ''}
-          ${game.dice.length ? `<h3 style="font-size:15px;margin:14px 0 6px;color:var(--navy)">Dadi</h3>${game.dice.map((d) => `<label class="check"><input type="checkbox" data-rx="${esc(d.id)}" ${(r.dice[d.id] || {}).enabled !== false ? 'checked' : ''}> ${esc(d.name)}</label>`).join('')}` : ''}`,
+          ${game.dice.length ? `<h3 class="kicker" style="margin:1rem 0 .4rem">Dadi</h3>${game.dice.map((d) => `<label class="check"><input type="checkbox" data-rx="${esc(d.id)}" ${(r.dice[d.id] || {}).enabled !== false ? 'checked' : ''}> ${esc(d.name)}</label>`).join('')}` : ''}`,
         footer: '<button class="btn" data-close>Annulla</button><button class="btn primary" id="rSave">Applica</button>',
       });
       m.el.querySelector('#rSave').onclick = async () => {
@@ -793,11 +794,11 @@
 
     // ---- Manuali e ricerca ----
     function renderManuals() {
-      $('aiBadge').innerHTML = meta.ai && meta.ai.enabled ? '<span class="tag green">✨ AI + ricerca online</span>' : '<span class="tag" title="Configura ANTHROPIC_API_KEY sul server per attivare le risposte AI">Ricerca per parole chiave</span>';
+      $('aiBadge').innerHTML = meta.ai && meta.ai.enabled ? `<span class="tag green">${icon('sparkles')} AI + ricerca online</span>` : `<span class="tag" title="Configura ANTHROPIC_API_KEY sul server per attivare le risposte AI">${icon('search')} Ricerca per parole chiave</span>`;
       $('manuals').innerHTML = game.manuals.length ? `<div class="manual-list">${game.manuals.map((m) => `<div class="manual" data-manual="${esc(m.id)}">
-        <div class="ic ${m.files[0] && m.files[0].type === 'image' ? 'img' : ''}">${m.files[0] && m.files[0].type === 'image' ? 'IMG' : 'PDF'}</div>
-        <div class="grow"><b>${esc(m.title)}</b><div class="muted small">${m.pageCount || m.files.length} pagine ${m.indexed ? '' : '· <span title="Testo non indicizzato: la ricerca non lo trova">non indicizzato</span>'}</div></div></div>`).join('')}</div>`
-        : '<div class="empty"><span class="big">📖</span>Nessun manuale caricato per questo gioco.</div>';
+        <div class="ic ${m.files[0] && m.files[0].type === 'image' ? 'img' : ''}">${icon(m.files[0] && m.files[0].type === 'image' ? 'image' : 'file')}</div>
+        <div class="grow"><b>${esc(m.title)}</b><div class="muted small mono">${m.pageCount || m.files.length} pagine ${m.indexed ? '' : '· <span title="Testo non indicizzato: la ricerca non lo trova">non indicizzato</span>'}</div></div></div>`).join('')}</div>`
+        : `<div class="empty"><span class="big">${icon('book')}</span>Nessun manuale caricato per questo gioco.</div>`;
     }
     $('manuals').addEventListener('click', (e) => { const m = e.target.closest('[data-manual]'); if (m) openManual(manualsById[m.dataset.manual], 0, 1); });
     $('askForm').onsubmit = async (e) => {
@@ -805,11 +806,11 @@
       const q = $('askInput').value.trim();
       if (q.length < 3) return;
       const out = $('askOut');
-      out.innerHTML = `<div class="answer"><span class="spinner"></span> ${meta.ai && meta.ai.enabled ? 'Cerco nei manuali e, se serve, online…' : 'Cerco nei manuali…'}</div>`;
+      out.innerHTML = `<div class="answer"><div class="small muted">${meta.ai && meta.ai.enabled ? 'Cerco nei manuali e, se serve, online…' : 'Cerco nei manuali…'}</div>${skeleton('block', 3).replace('skel-wrap', 'skel-wrap" style="padding:.2rem 0')}</div>`;
       try {
         const r = await api(`/api/games/${game.id}/ask`, { method: 'POST', body: { question: q } });
         out.innerHTML = renderAnswer(r, q);
-      } catch (err) { out.innerHTML = `<div class="answer">⚠️ ${esc(err.message)}</div>`; }
+      } catch (err) { out.innerHTML = `<div class="answer">${icon('alert')} ${esc(err.message)}</div>`; }
     };
     function linkCitations(html) {
       return html.replace(/\[([^\]]+?),\s*p(?:ag)?\.?\s*(\d+)\]/g, (all, title, page) => {
@@ -826,18 +827,18 @@
     }
     function renderAnswer(r, q) {
       const searchQ = encodeURIComponent(`${game.name} ${q}`);
-      const srcLabel = { manual: '<span class="tag green">📖 Risposta dai manuali</span>', web: '<span class="tag navy">🌐 Risposta trovata online</span>', none: '<span class="tag">Nessuna fonte trovata</span>' }[r.source] || '';
+      const srcLabel = { manual: `<span class="tag green">${icon('book')} Risposta dai manuali</span>`, web: `<span class="tag navy">${icon('globe')} Risposta trovata online</span>`, none: '<span class="tag">Nessuna fonte trovata</span>' }[r.source] || '';
       let html = '';
       if (r.answer) {
         html += `<div class="answer ${r.source === 'web' ? 'web' : r.source === 'manual' ? 'manual-src' : ''}">${srcLabel}<div class="body">${linkCitations(esc(r.answer))}</div></div>`;
       } else if (r.error) {
-        html += `<div class="answer">⚠️ ${esc(r.error)}. Ecco i risultati della ricerca per parole chiave.</div>`;
+        html += `<div class="answer">${icon('alert')} ${esc(r.error)}. Ecco i risultati della ricerca per parole chiave.</div>`;
       }
       if (r.webResults && r.webResults.length) {
-        html += `<div class="answer web"><b>Fonti online</b><div class="web-res">${r.webResults.map((w) => `<a href="${esc(w.url)}" target="_blank" rel="noopener">🔗 ${esc(w.title || w.url)}<div class="muted small">${esc(new URL(w.url).hostname)}</div></a>`).join('')}</div></div>`;
+        html += `<div class="answer web"><b>Fonti online</b><div class="web-res">${r.webResults.map((w) => `<a href="${esc(w.url)}" target="_blank" rel="noopener">${icon('link')}<span>${esc(w.title || w.url)}<span class="muted small mono" style="display:block">${esc(new URL(w.url).hostname)}</span></span></a>`).join('')}</div></div>`;
       }
       if (r.hits && r.hits.length) {
-        html += `<div class="answer manual-src"><b>Pagine dei manuali pertinenti</b>${r.hits.map((h) => `<div class="hit"><div class="row"><b>${esc(h.manualTitle)}</b><span class="tag">pag. ${h.page}</span><span class="grow"></span><button class="btn sm" data-openpage="${esc(h.manualId)}" data-file="${h.fileIndex}" data-fpage="${h.filePage}">Apri pagina</button></div><div class="small muted" style="margin-top:4px">${highlight(h.snippet, q)}</div></div>`).join('')}</div>`;
+        html += `<div class="answer manual-src"><b>Pagine dei manuali pertinenti</b>${r.hits.map((h) => `<div class="hit"><div class="row"><b>${esc(h.manualTitle)}</b><span class="tag mono">pag. ${h.page}</span><span class="grow"></span><button class="btn sm" data-openpage="${esc(h.manualId)}" data-file="${h.fileIndex}" data-fpage="${h.filePage}">${icon('book')} Apri pagina</button></div><div class="small muted" style="margin-top:4px">${highlight(h.snippet, q)}</div></div>`).join('')}</div>`;
       } else if (!r.answer) {
         html += '<div class="answer">Nessun risultato nei manuali caricati.</div>';
       }
@@ -871,12 +872,12 @@
         if (!isRoom()) continue;
         const own = e.actor === me().name && e.type !== 'turn';
         if (e.type === 'turn' && e.turnOf && e.turnOf.kind === 'team' && e.turnOf.id === me().teamId) {
-          toast(`🔔 È il tuo turno! (${e.turnOf.name})`, 'big', 6000);
+          toast(`È il tuo turno! (${e.turnOf.name})`, 'big', 6000, 'bell');
           if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
           continue;
         }
         if (own || !e.notify || !['draw', 'roll', 'chat', 'notify', 'score'].includes(e.type)) continue;
-        if (e.type === 'notify') { toast(`📣 ${e.text}`, 'big', 7000); if (navigator.vibrate) navigator.vibrate(80); } else toast(e.text, '', 4000);
+        if (e.type === 'notify') { toast(e.text, 'big', 7000, 'megaphone'); if (navigator.vibrate) navigator.vibrate(80); } else toast(e.text, '', 4000, ICONS[e.type]);
         if (['chat', 'notify'].includes(e.type) && tab !== 'room') unread++;
       }
     }
@@ -943,11 +944,11 @@
     if (!m) { toast('Manuale non trovato', 'err'); return; }
     const v = document.createElement('div');
     v.className = 'viewer';
-    v.innerHTML = `<div class="viewer-h"><span class="grow">📖 ${esc(m.title)}</span>
-      <input class="input sm" id="vPage" type="number" min="1" style="width:70px" title="Vai alla pagina"><span class="small" id="vTot"></span>
-      <a class="btn sm" id="vOrig" target="_blank" rel="noopener">Apri originale</a>
-      <button class="btn sm" id="vClose">✕ Chiudi</button></div>
-      <div class="viewer-b"><div class="pages" id="vPages"><div class="empty" style="color:#fff"><span class="spinner"></span></div></div></div>`;
+    v.innerHTML = `<div class="viewer-h"><span class="grow">${icon('book')} ${esc(m.title)}</span>
+      <input class="input sm" id="vPage" type="number" min="1" style="width:70px" title="Vai alla pagina"><span class="small mono" id="vTot"></span>
+      <a class="btn sm" id="vOrig" target="_blank" rel="noopener">${icon('external')} Originale</a>
+      <button class="btn sm primary" id="vClose">${icon('x')} Chiudi</button></div>
+      <div class="viewer-b"><div class="pages" id="vPages"></div></div>`;
     document.body.appendChild(v);
     const close = () => { v.remove(); document.removeEventListener('keydown', key); };
     const key = (e) => { if (e.key === 'Escape') close(); };
@@ -964,7 +965,7 @@
         const idx = slots.length;
         slots.push({ f, fi, p });
         html += f.type === 'pdf'
-          ? `<div data-slot="${idx}" id="pg-${fi}-${p}" style="width:min(100%,1000px);aspect-ratio:1/1.414;background:#fff;display:grid;place-items:center;color:#999">pag. ${idx + 1}</div>`
+          ? `<div data-slot="${idx}" id="pg-${fi}-${p}" style="width:min(100%,1000px);aspect-ratio:1/1.414;background:#FFFDF8;display:grid;place-items:center;color:#8a8499;font-family:var(--mono)">pag. ${idx + 1}</div>`
           : `<img data-slot="${idx}" id="pg-${fi}-${p}" src="${esc(f.url)}" alt="Pagina ${idx + 1}" loading="lazy">`;
       }
     });

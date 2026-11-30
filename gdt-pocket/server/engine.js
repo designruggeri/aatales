@@ -3,7 +3,7 @@
 // turni, cronologia e filtri di visibilità per ogni partecipante.
 const crypto = require('crypto');
 
-const COLORS = ['#e4572e', '#17bebb', '#ffc914', '#76b041', '#7e5bef', '#ff70a6', '#2e86ab', '#a44a3f'];
+const COLORS = ['#FF71CE', '#86CCCA', '#FFCE5C', '#6A7BB4', '#F7A56B', '#B39DDB', '#9ED39A', '#F49AC1'];
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 function uid(prefix = '') {

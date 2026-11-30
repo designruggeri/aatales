@@ -1,8 +1,9 @@
 // GDT Pocket — CMS di gestione.
 (function () {
-  const { esc, api, toast, modal, confirmBox, lightbox, fmtTime, initials, colorFor, LOGO } = window.GDT;
+  const { esc, api, toast, modal, confirmBox, lightbox, fmtTime, initials, colorFor, LOGO, icon, skeleton, themeToggle } = window.GDT;
   const $app = document.getElementById('app');
   document.getElementById('logo').innerHTML = LOGO;
+  themeToggle(document.getElementById('themeBtn'));
   if (window.pdfjsLib) window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.js';
 
   let me = null;
@@ -75,7 +76,7 @@
     if (!me) {
       try { me = await api('/api/admin/me'); } catch { return loginScreen(); }
     }
-    document.getElementById('userbox').innerHTML = `<a class="btn sm ghost" style="color:#fff" href="/" target="_blank">Apri l'app ↗</a><button class="btn sm" id="logout">Esci</button>`;
+    document.getElementById('userbox').innerHTML = `<a class="btn sm ghost" href="/" target="_blank">${icon('external')} Apri l'app</a><button class="btn sm" id="logout">${icon('door')} Esci</button>`;
     document.getElementById('logout').onclick = async () => { await api('/api/admin/logout', { method: 'POST' }); me = null; router(); };
     games = await api('/api/admin/games');
     const [a, id, section, sub] = parts;
@@ -99,10 +100,10 @@
   function renderNav(active) {
     document.getElementById('nav').innerHTML = `
       <div class="panel-h"><h3>Gestione</h3></div>
-      <a href="#/" class="${active === 'home' ? 'active' : ''}"><span class="mini" style="background:var(--orange)">🏠</span> Tutti i giochi</a>
+      <a href="#/" class="${active === 'home' ? 'active' : ''}"><span class="mini circle" style="background:var(--pink)">${icon('home')}</span> Tutti i giochi</a>
       ${games.map((g) => `<a href="#/game/${esc(g.id)}" class="${active === g.id ? 'active' : ''}"><span class="mini" style="${g.cover ? `background-image:url('${esc(g.cover)}')` : `background:${esc(g.color || colorFor(g.name))}`}">${g.cover ? '' : esc(initials(g.name))}</span><span class="grow">${esc(g.name)}</span></a>`).join('')}
-      <a href="#/new" id="navNew"><span class="mini" style="background:var(--green)">＋</span> Nuovo gioco</a>
-      <a href="#/settings" class="${active === 'settings' ? 'active' : ''}"><span class="mini" style="background:#646b7d">⚙</span> Impostazioni</a>`;
+      <a href="#/new" id="navNew"><span class="mini tri">${icon('plus')}</span> Nuovo gioco</a>
+      <a href="#/settings" class="${active === 'settings' ? 'active' : ''}"><span class="mini" style="background:var(--yellow);transform:rotate(-8deg)">${icon('sliders')}</span> Impostazioni</a>`;
     document.getElementById('navNew').onclick = (e) => { e.preventDefault(); newGame(); };
   }
 
@@ -112,7 +113,7 @@
     $app.innerHTML = `<div class="panel login"><div class="panel-h"><h2>Accesso al CMS</h2></div><div class="panel-b">
       <form id="lf"><div class="field"><label class="f">Utente</label><input class="input" name="user" value="admin" autocomplete="username"></div>
       <div class="field"><label class="f">Password</label><input class="input" type="password" name="password" autocomplete="current-password" autofocus></div>
-      <button class="btn primary block lg">Entra</button></form>
+      <button class="btn primary block lg">${icon('door')} Entra</button></form>
       <p class="muted small">La password iniziale è mostrata nel Terminale al primo avvio del server.</p></div></div>`;
     const f = document.getElementById('lf');
     f.onsubmit = async (e) => {
@@ -124,16 +125,16 @@
   // ---------- Home ----------
   function homeScreen(c) {
     c.innerHTML = `
-      <div class="panel"><div class="panel-h"><h2>Giochi</h2><span class="spacer"></span><button class="btn primary" id="ng">＋ Nuovo gioco</button></div>
+      <div class="panel"><div class="panel-h"><h2>Giochi</h2><span class="spacer"></span><button class="btn primary" id="ng">${icon('plus')} Nuovo gioco</button></div>
         <div class="panel-b tight">${games.length ? games.map((g) => `<div class="list-row">
           <div class="thumb" style="width:56px;height:56px;${g.cover ? `background-image:url('${esc(g.cover)}')` : `background:${esc(g.color || colorFor(g.name))}`}"></div>
-          <div class="grow"><a href="#/game/${esc(g.id)}"><b style="font-size:15px">${esc(g.name)}</b></a>
-            <div class="row small muted" style="gap:6px;margin-top:3px"><span class="tag orange">🃏 ${g.counts.decks} mazzi</span><span class="tag navy">🎲 ${g.counts.dice} dadi</span><span class="tag green">📖 ${g.counts.manuals} manuali</span></div></div>
-          <a class="btn sm" href="#/game/${esc(g.id)}">Modifica</a>
-          <a class="btn sm" href="/#/g/${esc(g.id)}" target="_blank">Gioca ↗</a>
-        </div>`).join('') : '<div class="empty"><span class="big">🎲</span>Crea il tuo primo gioco per iniziare.</div>'}</div></div>
+          <div class="grow"><a href="#/game/${esc(g.id)}"><b style="font-size:1.05rem">${esc(g.name)}</b></a>
+            <div class="row small muted" style="gap:6px;margin-top:3px"><span class="tag orange">${icon('cards')} ${g.counts.decks} mazzi</span><span class="tag navy">${icon('dice')} ${g.counts.dice} dadi</span><span class="tag green">${icon('book')} ${g.counts.manuals} manuali</span></div></div>
+          <a class="btn sm" href="#/game/${esc(g.id)}">${icon('pencil')} Modifica</a>
+          <a class="btn sm" href="/#/g/${esc(g.id)}" target="_blank">${icon('external')} Gioca</a>
+        </div>`).join('') : `<div class="empty"><span class="big">${icon('dice')}</span>Crea il tuo primo gioco per iniziare.<br><button class="btn primary" onclick="document.getElementById('ng').click()">${icon('plus')} Nuovo gioco</button></div>`}</div></div>
       <div class="panel"><div class="panel-h"><h2>Come funziona</h2></div><div class="panel-b small">
-        <ol style="margin:0;padding-left:18px;line-height:1.8">
+        <ol class="steps">
           <li>Crea un <b>gioco</b> con nome e copertina.</li>
           <li>Aggiungi i <b>mazzi</b>: carica il retro e trascina tutte le immagini delle carte insieme.</li>
           <li>Aggiungi i <b>dadi</b>: carica un'immagine per ogni faccia (o crea un dado numerico).</li>
@@ -183,7 +184,7 @@
         </form></div></div>
       <div class="panel"><div class="panel-h"><h2>Backup</h2></div><div class="panel-b">
         <p class="small muted">Scarica tutti i contenuti (giochi, mazzi, dadi, manuali). Le immagini e i PDF sono nella cartella <code>data/uploads</code> del server: salvala insieme a questo file.</p>
-        <a class="btn" href="/api/admin/export">⬇ Scarica contenuti (JSON)</a></div></div>`;
+        <a class="btn" href="/api/admin/export">${icon('download')} Scarica contenuti (JSON)</a></div></div>`;
     const f = document.getElementById('pw');
     f.onsubmit = async (e) => {
       e.preventDefault();
@@ -199,8 +200,8 @@
     c.innerHTML = `
       <section class="game-head">
         <div class="thumb" style="${g.cover ? `background-image:url('${esc(g.cover)}')` : `background:${esc(g.color || colorFor(g.name))}`}"></div>
-        <div class="grow"><div class="small" style="color:#ff9a66;font-weight:600;text-transform:uppercase">Gioco</div><h1>${esc(g.name)}</h1></div>
-        <div class="actions"><a class="btn primary" href="/#/g/${esc(g.id)}" target="_blank">Apri nell'app ↗</a></div>
+        <div class="grow"><div class="kicker">Gioco</div><h1>${esc(g.name)}</h1></div>
+        <div class="actions"><a class="btn primary" href="/#/g/${esc(g.id)}" target="_blank">${icon('external')} Apri nell'app</a></div>
       </section>
       <nav class="tabs" style="display:flex">${tabs.map(([k, l]) => `<button onclick="location.hash='#/game/${esc(g.id)}/${k}'" class="${section === k ? 'active' : ''}">${l}</button>`).join('')}</nav>
       <div id="sec"></div>`;
@@ -219,7 +220,7 @@
       <form id="gf">
         <div class="cover-edit field">
           <div><div class="prev" id="coverPrev" style="${cover ? `background-image:url('${esc(cover)}')` : ''}">${cover ? '' : 'Nessuna copertina'}</div>
-            <div class="row" style="margin-top:6px"><button type="button" class="btn sm" id="coverBtn">Carica copertina</button>${cover ? '<button type="button" class="btn sm danger" id="coverDel">Rimuovi</button>' : ''}</div></div>
+            <div class="row" style="margin-top:6px"><button type="button" class="btn sm" id="coverBtn">${icon('upload')} Carica copertina</button>${cover ? '<button type="button" class="btn sm danger" id="coverDel">Rimuovi</button>' : ''}</div></div>
           <div class="grow" style="min-width:260px">
             <div class="field"><label class="f">Nome</label><input class="input" name="name" value="${esc(g.name)}" maxlength="80" required></div>
             <div class="field"><label class="f">Descrizione</label><textarea class="input" name="description" rows="4" maxlength="2000">${esc(g.description || '')}</textarea></div>
@@ -235,7 +236,7 @@
           <div class="field"><label class="f">Colore (senza copertina)</label><input type="color" name="color" value="${esc(g.color || '#3f3a6e')}"></div>
           <div class="field"><label class="f">Ordine in home</label><input class="input" type="number" name="order" value="${esc(g.order ?? 0)}"></div>
         </div>
-        <div class="row"><button class="btn primary">Salva</button><span class="grow"></span>
+        <div class="row"><button class="btn primary">${icon('check')} Salva</button><span class="grow"></span>
           <button type="button" class="btn" id="dup">Duplica gioco</button><button type="button" class="btn danger" id="del">Elimina gioco</button></div>
       </form></div></div>`;
     const f = document.getElementById('gf');
@@ -271,11 +272,11 @@
 
   // ---------- Mazzi ----------
   function decksSection(sec, g) {
-    sec.innerHTML = `<div class="panel"><div class="panel-h"><h2>Mazzi di carte</h2><span class="spacer"></span><button class="btn primary" id="nd">＋ Nuovo mazzo</button></div>
+    sec.innerHTML = `<div class="panel"><div class="panel-h"><h2>Mazzi di carte</h2><span class="spacer"></span><button class="btn primary" id="nd">${icon('plus')} Nuovo mazzo</button></div>
       <div class="panel-b tight">${g.decks.length ? g.decks.map((d) => `<div class="list-row">
         <div class="thumb" style="${d.back ? `background-image:url('${esc(d.back)}')` : 'background:var(--navy-2)'}"></div>
         <div class="grow"><a href="#/game/${esc(g.id)}/decks/${esc(d.id)}"><b>${esc(d.name)}</b></a><div class="small muted">${d.cards.length} carte diverse · ${d.cards.reduce((s, c) => s + (c.copies || 1), 0)} carte nel mazzo</div></div>
-        <a class="btn sm" href="#/game/${esc(g.id)}/decks/${esc(d.id)}">Modifica</a></div>`).join('') : '<div class="empty"><span class="big">🃏</span>Nessun mazzo. Creane uno e carica le immagini delle carte.</div>'}</div></div>`;
+        <a class="btn sm" href="#/game/${esc(g.id)}/decks/${esc(d.id)}">${icon('pencil')} Modifica</a></div>`).join('') : `<div class="empty"><span class="big">${icon('cards')}</span>Nessun mazzo. Creane uno e carica le immagini delle carte.</div>`}</div></div>`;
     document.getElementById('nd').onclick = async () => {
       const d = await api('/api/admin/decks', { method: 'POST', body: { gameId: g.id, name: `Mazzo ${g.decks.length + 1}` } });
       location.hash = `#/game/${g.id}/decks/${d.id}`;
@@ -287,11 +288,11 @@
     if (!orig) { sec.innerHTML = '<div class="empty">Mazzo non trovato</div>'; return; }
     const d = JSON.parse(JSON.stringify(orig));
     sec.innerHTML = `
-      <div class="row" style="margin-bottom:10px"><a href="#/game/${esc(g.id)}/decks">‹ Tutti i mazzi</a></div>
-      <div class="panel"><div class="panel-h"><h2>Mazzo</h2><span class="spacer"></span><button class="btn danger sm" id="delDeck">Elimina mazzo</button><button class="btn primary" id="saveDeck">Salva mazzo</button></div>
+      <div class="row" style="margin-bottom:10px"><a href="#/game/${esc(g.id)}/decks">${icon('chevronLeft')} Tutti i mazzi</a></div>
+      <div class="panel"><div class="panel-h"><h2>Mazzo</h2><span class="spacer"></span><button class="btn danger sm" id="delDeck">${icon('trash')} Elimina mazzo</button><button class="btn primary" id="saveDeck">${icon('check')} Salva mazzo</button></div>
         <div class="panel-b"><div class="cover-edit">
           <div><label class="f">Retro delle carte</label><div class="prev" id="backPrev" style="width:120px;height:168px;${d.back ? `background-image:url('${esc(d.back)}')` : ''}">${d.back ? '' : 'Nessun retro<br>(verrà usato quello predefinito)'}</div>
-            <div class="row" style="margin-top:6px"><button class="btn sm" id="backBtn">Carica retro</button></div></div>
+            <div class="row" style="margin-top:6px"><button class="btn sm" id="backBtn">${icon('upload')} Carica retro</button></div></div>
           <div class="grow" style="min-width:240px">
             <div class="field"><label class="f">Nome del mazzo</label><input class="input" id="dName" value="${esc(d.name)}" maxlength="80"></div>
             <div class="field"><label class="f">Descrizione (facoltativa)</label><input class="input" id="dDesc" value="${esc(d.description || '')}" maxlength="500"></div>
@@ -302,7 +303,7 @@
           </div></div></div></div>
       <div class="panel"><div class="panel-h"><h2>Carte</h2><span class="tag" id="cardCount"></span><span class="spacer"></span><button class="btn sm" id="sortCards">Ordina per nome</button><button class="btn sm danger" id="clearCards">Svuota</button></div>
         <div class="panel-b">
-          <div class="drop" id="cardDrop"><span class="big">⬆</span><b>Trascina qui le immagini delle carte</b> oppure clicca per sceglierle<div class="small muted">Puoi selezionarne tante insieme (JPG, PNG, WEBP). Il nome del file diventa il nome della carta; un file chiamato <code>nome x3.jpg</code> crea 3 copie.</div></div>
+          <div class="drop" id="cardDrop"><span class="big">${icon('upload')}</span><b>Trascina qui le immagini delle carte</b> oppure clicca per sceglierle<div class="small muted">Puoi selezionarne tante insieme (JPG, PNG, WEBP). Il nome del file diventa il nome della carta; un file chiamato <code>nome x3.jpg</code> crea 3 copie.</div></div>
           <div class="items" id="cards" style="margin-top:14px"></div>
         </div></div>`;
     const mark = () => { dirty = true; };
@@ -313,7 +314,7 @@
         <img src="${esc(c.image)}" alt="" loading="lazy" data-zoom>
         <input class="input sm" data-f="name" value="${esc(c.name)}" title="Nome della carta">
         <div class="row nowrap" style="gap:4px"><span class="small muted">Copie</span><input class="input sm" type="number" min="1" max="50" data-f="copies" value="${esc(c.copies || 1)}"></div>
-        <div class="ctl"><button class="btn" data-m="-1" title="Sposta indietro">‹</button><button class="btn" data-replace title="Sostituisci immagine">⟳</button><button class="btn danger" data-del title="Elimina">✕</button><button class="btn" data-m="1" title="Sposta avanti">›</button></div>
+        <div class="ctl"><button class="btn" data-m="-1" title="Sposta indietro" aria-label="Sposta indietro">${icon('chevronLeft')}</button><button class="btn" data-replace title="Sostituisci immagine" aria-label="Sostituisci immagine">${icon('image')}</button><button class="btn danger" data-del title="Elimina" aria-label="Elimina">${icon('trash')}</button><button class="btn" data-m="1" title="Sposta avanti" aria-label="Sposta avanti">${icon('chevronRight')}</button></div>
       </div>`).join('') || '<div class="muted small">Nessuna carta ancora.</div>';
     };
     renderCards();
@@ -385,11 +386,11 @@
 
   // ---------- Dadi ----------
   function diceSection(sec, g) {
-    sec.innerHTML = `<div class="panel"><div class="panel-h"><h2>Dadi</h2><span class="spacer"></span><button class="btn" id="numDie">＋ Dado numerico</button><button class="btn primary" id="nd">＋ Nuovo dado con immagini</button></div>
+    sec.innerHTML = `<div class="panel"><div class="panel-h"><h2>Dadi</h2><span class="spacer"></span><button class="btn" id="numDie">${icon('plus')} Dado numerico</button><button class="btn primary" id="nd">${icon('plus')} Nuovo dado con immagini</button></div>
       <div class="panel-b tight">${g.dice.length ? g.dice.map((d) => `<div class="list-row">
-        <div class="thumb" style="width:52px;height:52px;${d.faces[0] && d.faces[0].image ? `background:#fff url('${esc(d.faces[0].image)}') center/contain no-repeat;border:2px solid var(--navy-2)` : 'background:var(--navy-2)'}"></div>
+        <div class="thumb" style="width:52px;height:52px;${d.faces[0] && d.faces[0].image ? `background:var(--surface) url('${esc(d.faces[0].image)}') center/contain no-repeat;border:2px solid var(--ink);box-shadow:3px 3px 0 var(--pink)` : 'background:var(--blue)'}"></div>
         <div class="grow"><a href="#/game/${esc(g.id)}/dice/${esc(d.id)}"><b>${esc(d.name)}</b></a><div class="small muted">${d.faces.length} facce: ${d.faces.map((f) => esc(f.label)).join(', ')}</div></div>
-        <a class="btn sm" href="#/game/${esc(g.id)}/dice/${esc(d.id)}">Modifica</a></div>`).join('') : '<div class="empty"><span class="big">🎲</span>Nessun dado. Crea un dado caricando un\'immagine per ogni faccia.</div>'}</div></div>`;
+        <a class="btn sm" href="#/game/${esc(g.id)}/dice/${esc(d.id)}">${icon('pencil')} Modifica</a></div>`).join('') : `<div class="empty"><span class="big">${icon('dice')}</span>Nessun dado. Crea un dado caricando un'immagine per ogni faccia, oppure un dado numerico.</div>`}</div></div>`;
     document.getElementById('nd').onclick = async () => {
       const d = await api('/api/admin/dice', { method: 'POST', body: { gameId: g.id, name: `Dado ${g.dice.length + 1}` } });
       location.hash = `#/game/${g.id}/dice/${d.id}`;
@@ -410,15 +411,15 @@
     if (!orig) { sec.innerHTML = '<div class="empty">Dado non trovato</div>'; return; }
     const d = JSON.parse(JSON.stringify(orig));
     sec.innerHTML = `
-      <div class="row" style="margin-bottom:10px"><a href="#/game/${esc(g.id)}/dice">‹ Tutti i dadi</a></div>
-      <div class="panel"><div class="panel-h"><h2>Dado</h2><span class="spacer"></span><button class="btn danger sm" id="delDie">Elimina dado</button><button class="btn primary" id="saveDie">Salva dado</button></div>
+      <div class="row" style="margin-bottom:10px"><a href="#/game/${esc(g.id)}/dice">${icon('chevronLeft')} Tutti i dadi</a></div>
+      <div class="panel"><div class="panel-h"><h2>Dado</h2><span class="spacer"></span><button class="btn danger sm" id="delDie">${icon('trash')} Elimina dado</button><button class="btn primary" id="saveDie">${icon('check')} Salva dado</button></div>
         <div class="panel-b form-grid">
           <div class="field"><label class="f">Nome</label><input class="input" id="xName" value="${esc(d.name)}" maxlength="80"></div>
           <div class="field"><label class="f">Colore del bordo</label><input type="color" id="xColor" value="${esc(d.color || '#3f3a6e')}"></div>
         </div></div>
-      <div class="panel"><div class="panel-h"><h2>Facce</h2><span class="tag" id="faceCount"></span><span class="spacer"></span><button class="btn sm" id="addText">＋ Faccia senza immagine</button></div>
+      <div class="panel"><div class="panel-h"><h2>Facce</h2><span class="tag" id="faceCount"></span><span class="spacer"></span><button class="btn sm" id="addText">${icon('plus')} Faccia senza immagine</button></div>
         <div class="panel-b">
-          <div class="drop" id="faceDrop"><span class="big">⬆</span><b>Trascina qui le immagini delle facce</b> oppure clicca per sceglierle<div class="small muted">Una immagine per ogni faccia. Il nome del file diventa l'etichetta (es. <code>spada.png</code> → “spada”). Per facce ripetute carica più volte la stessa immagine.</div></div>
+          <div class="drop" id="faceDrop"><span class="big">${icon('upload')}</span><b>Trascina qui le immagini delle facce</b> oppure clicca per sceglierle<div class="small muted">Una immagine per ogni faccia. Il nome del file diventa l'etichetta (es. <code>spada.png</code> → “spada”). Per facce ripetute carica più volte la stessa immagine.</div></div>
           <div class="items" id="faces" style="margin-top:14px"></div>
         </div></div>`;
     const mark = () => { dirty = true; };
@@ -426,9 +427,9 @@
     const render = () => {
       document.getElementById('faceCount').textContent = `${d.faces.length} facce`;
       document.getElementById('faces').innerHTML = d.faces.map((f, i) => `<div class="item face" data-i="${i}">
-        ${f.image ? `<img src="${esc(f.image)}" alt="">` : `<div style="aspect-ratio:1;display:grid;place-items:center;font-size:30px;font-weight:700;border:2px dashed var(--line);border-radius:6px">${esc(f.label)}</div>`}
+        ${f.image ? `<img src="${esc(f.image)}" alt="">` : `<div class="face-ph">${esc(f.label)}</div>`}
         <input class="input sm" data-f="label" value="${esc(f.label)}" title="Etichetta mostrata dopo il lancio">
-        <div class="ctl"><button class="btn" data-m="-1">‹</button><button class="btn" data-replace title="Immagine">🖼</button><button class="btn danger" data-del>✕</button><button class="btn" data-m="1">›</button></div>
+        <div class="ctl"><button class="btn" data-m="-1" aria-label="Sposta indietro">${icon('chevronLeft')}</button><button class="btn" data-replace title="Immagine" aria-label="Immagine">${icon('image')}</button><button class="btn danger" data-del aria-label="Elimina">${icon('trash')}</button><button class="btn" data-m="1" aria-label="Sposta avanti">${icon('chevronRight')}</button></div>
       </div>`).join('') || '<div class="muted small">Nessuna faccia ancora.</div>';
     };
     render();
@@ -518,19 +519,19 @@
     const aiOn = me.ai.enabled;
     sec.innerHTML = `
       <div class="panel"><div class="panel-h"><h2>Carica manuali e regolamenti</h2></div><div class="panel-b">
-        <div class="drop" id="manDrop"><span class="big">📖</span><b>Trascina qui PDF o immagini (JPG, PNG)</b> oppure clicca per sceglierli<div class="small muted">Puoi caricarne tanti insieme. Il testo dei PDF viene indicizzato per la ricerca.</div></div>
+        <div class="drop" id="manDrop"><span class="big">${icon('book')}</span><b>Trascina qui PDF o immagini (JPG, PNG)</b> oppure clicca per sceglierli<div class="small muted">Puoi caricarne tanti insieme. Il testo dei PDF viene indicizzato per la ricerca.</div></div>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="mergeImgs" checked> Unisci le immagini caricate insieme in un unico manuale (una immagine = una pagina, in ordine di nome file)</label>
         <label class="check"><input type="checkbox" id="useOcr" ${aiOn ? 'checked' : 'disabled'}> Trascrivi con l'AI il testo di immagini e PDF scansionati, così la ricerca li trova ${aiOn ? '' : '<span class="tag">richiede la chiave AI</span>'}</label>
       </div></div>
       <div class="panel"><div class="panel-h"><h2>Manuali del gioco</h2></div><div class="panel-b tight" id="manList"></div></div>`;
     const list = document.getElementById('manList');
     list.innerHTML = g.manuals.length ? g.manuals.map((m) => `<div class="list-row" data-m="${esc(m.id)}">
-      <div class="thumb" style="width:40px;height:50px;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700;background:${m.files[0] && m.files[0].type === 'image' ? 'var(--navy-3)' : 'var(--red)'}">${m.files[0] && m.files[0].type === 'image' ? 'IMG' : 'PDF'}</div>
+      <div class="doc ${m.files[0] && m.files[0].type === 'image' ? 'img' : ''}">${icon(m.files[0] && m.files[0].type === 'image' ? 'image' : 'file')}</div>
       <div class="grow"><b>${esc(m.title)}</b><div class="small muted">${m.files.length} file · ${m.pageCount} pagine · ${m.indexed ? '<span class="status-ok">indicizzato</span>' : '<span class="status-ko">testo non indicizzato</span>'}</div></div>
       <button class="btn sm" data-act="text">Testo</button>
       <button class="btn sm" data-act="rename">Rinomina</button>
       ${m.files.length ? `<a class="btn sm" href="${esc(m.files[0].url)}" target="_blank">Apri</a>` : ''}
-      <button class="btn sm danger" data-act="del">Elimina</button></div>`).join('') : '<div class="empty">Nessun manuale caricato.</div>';
+      <button class="btn sm danger" data-act="del">Elimina</button></div>`).join('') : `<div class="empty"><span class="big">${icon('book')}</span>Nessun manuale caricato.</div>`;
     list.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-act]');
       if (!b) return;
@@ -629,7 +630,7 @@
       ['turns', 'Gestione dei turni', 'Mostra di chi è il turno e invia una notifica a ogni cambio. Chi è di turno può passarlo con “Fine turno”.'],
       ['chat', 'I giocatori possono inviare messaggi a tutti', 'Il master può sempre inviare notifiche, anche a una sola squadra.'],
     ];
-    sec.innerHTML = `<div class="panel"><div class="panel-h"><h2>Regole predefinite delle stanze multigiocatore</h2><span class="spacer"></span><button class="btn primary" id="saveRules">Salva regole</button></div>
+    sec.innerHTML = `<div class="panel"><div class="panel-h"><h2>Regole predefinite delle stanze multigiocatore</h2><span class="spacer"></span><button class="btn primary" id="saveRules">${icon('check')} Salva regole</button></div>
       <div class="panel-b">
         <p class="small muted" style="margin-top:0">Ogni nuova stanza di questo gioco parte con queste regole. Il master può cambiarle durante la partita solo per la sua stanza.</p>
         ${toggles.map(([k, l, h]) => `<label class="check"><input type="checkbox" data-r="${k}" ${r[k] ? 'checked' : ''}><span><b>${esc(l)}</b>${h ? `<br><span class="small muted">${esc(h)}</span>` : ''}</span></label>`).join('')}
@@ -664,9 +665,9 @@
     sec.innerHTML = `<div class="panel"><div class="panel-h"><h2>Stanze multigiocatore</h2></div><div class="panel-b tight">
       ${g.rooms.length ? g.rooms.slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((r) => `<div class="list-row" data-room="${esc(r.id)}">
         <span class="roomcode">${esc(r.code)}</span>
-        <div class="grow small">${r.participants} dispositivi · ${r.teams} squadre · creata ${fmtTime(r.createdAt, true)} · ultima attività ${fmtTime(r.updatedAt, true)}</div>
+        <div class="grow small mono">${r.participants} dispositivi · ${r.teams} squadre · creata ${fmtTime(r.createdAt, true)} · ultima attività ${fmtTime(r.updatedAt, true)}</div>
         ${r.closed ? '<span class="tag red">Chiusa</span>' : '<span class="tag green">Aperta</span>'}
-        <button class="btn sm danger" data-del>Elimina</button></div>`).join('') : '<div class="empty">Nessuna stanza. Le stanze si creano dall\'app con “Crea stanza multigiocatore”.</div>'}
+        <button class="btn sm danger" data-del>Elimina</button></div>`).join('') : `<div class="empty"><span class="big">${icon('users')}</span>Nessuna stanza. Le stanze si creano dall'app con “Crea stanza multigiocatore”.</div>`}
       </div></div><p class="small muted">Le stanze inattive da più di 30 giorni vengono eliminate automaticamente.</p>`;
     sec.addEventListener('click', async (e) => {
       if (!e.target.closest('[data-del]')) return;
