@@ -134,6 +134,7 @@
   }
 
   function route() {
+    videoOverlay?.close(true); // cambio pagina: il video si chiude senza toccare la cronologia
     const { parts, query } = parseHash();
     const [sec, sub] = parts;
     closeModal();
@@ -2330,6 +2331,7 @@
     e.preventDefault(); openPrivacyModal();
   });
   /* ---------------- Come giocare: video tutorial ---------------- */
+  // I video sono verticali (9:16, formato reel): in elenco come copertine, al tocco a tutto schermo.
   function viewTutorials() {
     const list = window.MOVAT_TUTORIALS || [];
     const html = `
@@ -2338,22 +2340,54 @@
         <div class="tut-head"><img src="assets/img/icona-come-giocare.png" alt=""><div>
           <h1 class="page-title" style="text-align:left">Come giocare</h1>
           <p class="page-sub" style="text-align:left">Guarda i video e impara a giocare a MÖVAT! in pochi minuti.</p></div></div>
-        ${list.length ? `<div class="tut-list">${list.map((t, i) => `
-          <article class="tut-item">
-            <div class="tut-video"><video controls playsinline preload="metadata" ${t.poster ? `poster="${esc(t.poster)}"` : ''} src="${esc(t.video)}#t=0.1" aria-label="${esc(t.title)}"></video></div>
-            <div class="tut-text"><p class="tut-n">Video ${i + 1}</p><h2>${esc(t.title)}</h2>${t.description ? `<p>${esc(t.description)}</p>` : ''}</div>
-          </article>`).join('')}</div>`
+        ${list.length ? `<div class="tut-grid">${list.map((t, i) => `
+          <button type="button" class="tut-card" data-tut="${i}" aria-label="Guarda il video ${i + 1}: ${esc(t.title)}">
+            <span class="tut-thumb">${t.poster ? `<img src="${esc(t.poster)}" alt="" loading="lazy">` : `<video muted playsinline preload="metadata" src="${esc(t.video)}#t=0.1" tabindex="-1" aria-hidden="true"></video>`}
+              <span class="tut-play">${icon('play_arrow', 'fill')}</span></span>
+            <span class="tut-cap"><small>Video ${i + 1}</small><b>${esc(t.title)}</b>${t.description ? `<span>${esc(t.description)}</span>` : ''}</span>
+          </button>`).join('')}</div>`
           : `<div class="empty">${icon('smart_display')}<h3>I video tutorial arrivano presto</h3><p class="muted">Nel frattempo trovi le risposte ai dubbi più comuni nelle FAQ.</p>
             <a class="btn small" href="#/faq" style="margin-top:12px">${icon('help')}Vai alle FAQ</a></div>`}
       </div>`;
     return {
       section: 'tutorial', headTitle: 'Come giocare', back: '#/', title: 'Come giocare', html,
       mount() {
-        // Un solo video alla volta: quando ne parte uno, gli altri (e l'audio delle carte) si fermano.
-        const vids = [...$view.querySelectorAll('video')];
-        vids.forEach((v) => v.addEventListener('play', () => { player.stop(); vids.forEach((o) => { if (o !== v) o.pause(); }); }));
+        $view.querySelectorAll('[data-tut]').forEach((b) => b.addEventListener('click', () => openVideo(list[Number(b.dataset.tut)], b)));
       },
     };
+  }
+  // Video a tutto schermo: sfondo nero, solo i comandi del player e la X in alto a destra.
+  // Si chiude anche con il tasto "indietro" del telefono o con Esc.
+  let videoOverlay = null;
+  function openVideo(t, opener) {
+    if (!t || videoOverlay) return;
+    player.stop();
+    const el = document.createElement('div');
+    el.className = 'video-full'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', t.title);
+    el.innerHTML = `<video controls autoplay playsinline ${t.poster ? `poster="${esc(t.poster)}"` : ''} src="${esc(t.video)}"></video>
+      <button type="button" class="vf-close" aria-label="Chiudi il video">${icon('close')}</button>`;
+    document.body.appendChild(el);
+    document.documentElement.classList.add('video-open');
+    const video = el.querySelector('video');
+    video.play().catch(() => { /* se il browser blocca l'avvio automatico, basta premere play */ });
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const onPop = () => close(true);
+    function close(fromHistory) {
+      if (!videoOverlay) return;
+      video.pause(); video.removeAttribute('src'); video.load();
+      el.remove(); videoOverlay = null;
+      document.documentElement.classList.remove('video-open');
+      document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop);
+      if (!fromHistory && history.state && history.state.movatVideo) history.back();
+      opener?.focus?.();
+    }
+    // Una voce nella cronologia, così il tasto "indietro" chiude il video invece di uscire dalla pagina.
+    history.pushState({ movatVideo: true }, '', location.href);
+    window.addEventListener('popstate', onPop);
+    document.addEventListener('keydown', onKey);
+    el.querySelector('.vf-close').addEventListener('click', () => close());
+    el.querySelector('.vf-close').focus();
+    videoOverlay = { el, close };
   }
 
   function viewPrivacy() {
