@@ -148,7 +148,7 @@
       case 'faq': out = viewFaq(query); break;
       case 'contatti': out = viewContact(); break;
       case 'privacy': out = viewPrivacy(); break;
-      case 'come-giocare': out = viewTutorials(); break;
+      case 'come-giocare': out = tutorialsOn() ? viewTutorials() : viewNotFound(); break;
       default: out = viewNotFound();
     }
     if (!out) return; // la vista ha già reindirizzato
@@ -247,6 +247,8 @@
     }));
   }
 
+  const tutorialsOn = () => !!(CONFIG.tutorials && CONFIG.tutorials.visible);
+  const tutorialsPreview = () => !!(CONFIG.tutorials && CONFIG.tutorials.preview);
   /* ---------------- HOME ---------------- */
   function viewHome() {
     const subs = CONFIG.homeSubs || {};
@@ -255,7 +257,8 @@
       ['scopri', 'Scopri', subs.scopri || 'Le modalità e carte create dagli utenti', 'icona-scopri.png'],
       ['crea', 'Crea', subs.crea || 'Le tue modalità di gioco', 'icona-crea.png'],
       ['faq', 'FAQ', subs.faq || 'Le risposte alle domande sul gioco', 'icona-faq.png'],
-      ['come-giocare', 'Come giocare', subs.tutorial || 'I video tutorial per imparare a giocare', 'icona-come-giocare.png'],
+      // Visibile a tutti solo quando è pubblicata dal CMS; prima solo in anteprima per chi è collegato al CMS.
+      ...(tutorialsOn() ? [['come-giocare', 'Come giocare', subs.tutorial || 'I video tutorial per imparare a giocare', 'icona-come-giocare.png']] : []),
     ];
     return {
       section: null,
@@ -269,7 +272,7 @@
         ${links.map(([k, t, s, img]) => `
           <a class="home-link" href="#/${k}">
             <img src="assets/img/${img}" alt="">
-            <span class="txt"><strong>${t}</strong><span class="sub">${esc(s)}</span></span>
+            <span class="txt"><strong>${t}${k === 'come-giocare' && tutorialsPreview() ? ' <span class="preview-tag">Anteprima</span>' : ''}</strong><span class="sub">${esc(s)}</span></span>
             <span class="go">${icon('chevron_right')}</span>
           </a>`).join('')}
       </nav>
@@ -2331,6 +2334,7 @@
     const list = window.MOVAT_TUTORIALS || [];
     const html = `
       <div class="page">
+        ${tutorialsPreview() ? `<div class="notice preview-note">${icon('visibility')}<span><b>Anteprima:</b> questa sezione la vedi solo tu, perché sei collegato al CMS. Per gli altri non è ancora visibile: la pubblichi dal CMS, in “Come giocare”.</span></div>` : ''}
         <div class="tut-head"><img src="assets/img/icona-come-giocare.png" alt=""><div>
           <h1 class="page-title" style="text-align:left">Come giocare</h1>
           <p class="page-sub" style="text-align:left">Guarda i video e impara a giocare a MÖVAT! in pochi minuti.</p></div></div>

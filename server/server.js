@@ -482,12 +482,20 @@ const CARD_SIZES = { list: [78, 40, 100], detail: [68, 40, 100], preview: [74, 4
 const cardSizesOf = (v = {}) => Object.fromEntries(Object.entries(CARD_SIZES).map(([k, [d, min, max]]) => {
   const n = Math.round(Number(v && v[k])); return [k, n >= min && n <= max ? n : d];
 }));
-function publicContent() {
+// "Come giocare" resta nascosta finché non viene pubblicata dal CMS; nel frattempo la vede solo chi ha
+// effettuato l'accesso al CMS nello stesso browser (anteprima).
+function tutorialsAccess(req) {
+  if (db.settings.tutorialsPublic === true) return { visible: true, preview: false };
+  const admin = !!(req && isAuthed(req));
+  return { visible: admin, preview: admin };
+}
+function publicContent(req) {
   const s = db.settings;
+  const tut = tutorialsAccess(req);
   return {
     config: {
       turnstileSiteKey: sec.turnstileMode() === 'on' ? sec.CONFIG.turnstile.siteKey : null, antibot: sec.turnstileMode(),
-      mail: mailReady(), rankMinVotes: s.rankMinVotes || 5, proposalsPerDay: s.proposalsPerDay || 3,
+      tutorials: tut, mail: mailReady(), rankMinVotes: s.rankMinVotes || 5, proposalsPerDay: s.proposalsPerDay || 3,
       cardRatio: Number(s.cardRatio) || 63 / 88, cardMaker: s.cardMaker, welcome: s.welcome, homeSubs: homeSubsOf(s), contact: contactOf(s), cardSizes: cardSizesOf(s.cardSizes), footerText: s.footerText, credits: s.credits ?? CREDITS, busaLogo: s.busaLogo || null, privacy: s.privacy, privacyIsPlaceholder: !!s.privacyIsPlaceholder },
     cards: db.cards.map(({ id, number, name, copies, color, icon, dialect, translation, text, audio, image, audioNote }) =>
       ({ id, number, name, copies, color, icon, dialect: dialect || null, translation: translation || null, text: text || null, audio: audio || null, image: image || null, audioNote: audioNote || undefined })),
@@ -499,7 +507,7 @@ function publicContent() {
       id: c.id, title: c.title, dialect: c.dialect, translation: c.translation, text: c.text, author: c.author,
       date: (c.publishedAt || c.createdAt).slice(0, 10), updatedAt: c.updatedAt, votingOpen: !c.votingSuspended, ...ratingFor(c.id, 'cardId'),
     })),
-    tutorials: (db.tutorials || []).filter((t) => t.published !== false && t.video).sort((a, z) => (a.order ?? 0) - (z.order ?? 0))
+    tutorials: !tut.visible ? [] : (db.tutorials || []).filter((t) => t.published !== false && t.video).sort((a, z) => (a.order ?? 0) - (z.order ?? 0))
       .map(({ id, title, description, video, poster }) => ({ id, title, description, video, poster: poster || null })),
     faqCategories: db.faqCategories,
     faq: [...db.faq].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((f) => ({
@@ -529,7 +537,7 @@ const on = (method, pattern, handler, opts = {}) => {
 };
 
 /* --- API pubbliche --- */
-on('GET', '/api/content', () => publicContent());
+on('GET', '/api/content', (req) => publicContent(req));
 
 // Copertina inviata da un giocatore: solo JPG/PNG/WEBP veri (controllo dei primi byte), max 4 MB.
 async function saveCover(cover) {
@@ -1316,6 +1324,7 @@ on('PUT', '/api/admin/settings', async (req) => {
   if ('notifyEmails' in b) s.notifyEmails = str(b.notifyEmails, 500);
   if ('cardRatio' in b) { const r = Number(b.cardRatio); if (r > 0.3 && r < 3) s.cardRatio = r; }
   if ('proposalsPerDay' in b) s.proposalsPerDay = clampInt(b.proposalsPerDay, 1, 50, s.proposalsPerDay || 3);
+  if ('tutorialsPublic' in b) s.tutorialsPublic = b.tutorialsPublic === true;
   if ('rankMinVotes' in b) s.rankMinVotes = clampInt(b.rankMinVotes, 1, 100, s.rankMinVotes || 5);
   if ('privacy' in b && Array.isArray(b.privacy)) {
     s.privacy = b.privacy.map((x) => ({ title: str(x.title, 120), text: str(x.text, 5000) })).filter((x) => x.title || x.text);

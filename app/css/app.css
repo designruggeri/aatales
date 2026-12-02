@@ -432,6 +432,9 @@ main { flex: 1; outline: none; }
 .tut-n { font: 800 12px/1 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--green); }
 .tut-text h2 { font-size: 20px; margin-top: 4px; }
 .tut-text p:not(.tut-n) { margin-top: 6px; color: var(--ink-muted); font-weight: 600; }
+/* Anteprima di una sezione non ancora pubblicata */
+.preview-tag { display: inline-block; vertical-align: middle; margin-left: 6px; padding: 3px 9px; border-radius: 999px; background: #fff6d6; border: 1.5px solid #f2cf5b; color: #5c4400; font: 800 11px/1.2 var(--font-body); letter-spacing: .04em; text-transform: uppercase; }
+.preview-note { margin-bottom: 14px; background: #fff6d6; border-color: #f2cf5b; color: #5c4400; }
 /* Credits */
 .credits-modal { text-align: center; padding-bottom: calc(32px + var(--safe-b)); }
 .credits-logo { width: 150px; margin: 0 auto; filter: drop-shadow(0 3px 4px rgba(0,0,0,.2)); }

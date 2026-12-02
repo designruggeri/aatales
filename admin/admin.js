@@ -1247,6 +1247,12 @@
     $m.innerHTML = `
       <div class="page-head"><div><h1>Come giocare</h1><p class="muted">Video tutorial mostrati nella voce “Come giocare” della Home. I video restano sul vostro server.</p></div>
         <a class="btn" href="#/come-giocare/nuovo">${icon('add')}Nuovo tutorial</a></div>
+      ${(() => { const on = DATA.settings.tutorialsPublic === true; return `<div class="panel pub-panel ${on ? 'on' : ''}">
+        <div class="panel-head" style="margin-bottom:6px"><h2>${icon(on ? 'public' : 'visibility_off')} ${on ? 'Pubblicata: la vedono tutti' : 'In prova: la vedi solo tu'}</h2></div>
+        <p class="small">${on ? 'La voce “Come giocare” compare nella Home dell’app per tutti.' : 'La voce “Come giocare” non compare nell’app per i giocatori. Tu la vedi, con l’etichetta “Anteprima”, aprendo l’app nello stesso browser in cui sei collegato al CMS.'}</p>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="tut-public" ${on ? 'checked' : ''}><span><b>Pubblica la voce “Come giocare” per tutti</b></span></label>
+        <div class="row" style="margin-top:10px"><button class="btn" id="tut-pub-save">${icon('save')}Salva</button><a class="btn secondary" href="/#/come-giocare" target="_blank" rel="noopener">${icon('open_in_new')}Apri nell’app</a></div>
+      </div>`; })()}
       <div class="panel"><div class="panel-head"><h2>Video</h2><span class="muted small">Usa le frecce per cambiare l’ordine.</span></div>
         ${list.length ? `<div class="table-wrap"><table><thead><tr><th>Tutorial</th><th>Video</th><th>Stato</th><th>Ordine</th></tr></thead><tbody>
           ${list.map((t, i) => `<tr><td><a href="#/come-giocare/${esc(t.id)}" class="title" style="text-decoration:none;color:inherit">${esc(t.title)}</a>${t.description ? `<div class="muted small">${esc(t.description.slice(0, 90))}${t.description.length > 90 ? '…' : ''}</div>` : ''}</td>
@@ -1256,6 +1262,11 @@
               <button class="btn secondary sm icon" data-mv="${i}" data-d="1" ${i < list.length - 1 ? '' : 'disabled'} aria-label="Sposta giù">${icon('arrow_downward')}</button></td></tr>`).join('')}
           </tbody></table></div>` : `<p class="empty">${icon('smart_display')} Nessun tutorial: nell’app compare “I video tutorial arrivano presto”.</p>`}
       </div>`;
+    document.getElementById('tut-pub-save').addEventListener('click', async (e) => {
+      const on = document.getElementById('tut-public').checked;
+      if (on && !list.some((t) => t.published !== false && t.video) && !confirm('Non c’è ancora nessun video visibile: i giocatori vedranno “I video tutorial arrivano presto”. Pubblicare comunque?')) return;
+      if (await act(e.currentTarget, () => api('PUT', 'settings', { tutorialsPublic: on }), on ? 'Come giocare pubblicata per tutti' : 'Come giocare nascosta: la vedi solo tu')) route();
+    });
     $m.querySelectorAll('[data-mv]').forEach((b) => b.addEventListener('click', async () => {
       const i = Number(b.dataset.mv), j = i + Number(b.dataset.d), ids = list.map((t) => t.id);
       [ids[i], ids[j]] = [ids[j], ids[i]];

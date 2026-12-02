@@ -286,3 +286,8 @@ tr.excluded td:last-child, tr.excluded td:nth-last-child(2) { opacity: 1; }
 .vid-progress[hidden] { display: none; }
 .vid-progress .bar { flex: 1; height: 10px; border-radius: 6px; background: var(--lime-soft); overflow: hidden; }
 .vid-progress .bar span { display: block; height: 100%; width: 0; background: var(--green); transition: width .2s; }
+
+/* Come giocare: stato di pubblicazione */
+.pub-panel { border-color: #f2cf5b; background: #fffbea; }
+.pub-panel.on { border-color: var(--green-light); background: #f6fcf2; }
+.pub-panel h2 { display: flex; align-items: center; gap: 8px; }
