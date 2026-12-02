@@ -100,6 +100,7 @@
     ['carte-proposte', 'draw', 'Carte proposte'],
     ['voti', 'star', 'Voti'],
     ['messaggi', 'mail', 'Messaggi'],
+    ['come-giocare', 'smart_display', 'Come giocare'],
     ['faq', 'help', 'FAQ'],
     ['impostazioni', 'tune', 'Testi e impostazioni'],
     ['backup', 'cloud_download', 'Backup'],
@@ -116,7 +117,7 @@
     if (DATA && stale) { stale = false; try { await reload(); ME = { ...ME, ...(await api('GET', 'me')) }; } catch { /* si usano i dati già caricati */ } }
     if (!DATA) { $root.innerHTML = `<div class="empty">${icon('progress_activity', 'spin')} Caricamento…</div>`; try { await reload(); } catch (e) { $root.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; } }
     const [sec, id] = parts;
-    const views = { carte: id === 'importa' ? viewImport : id === 'audio' ? viewAudioImport : id ? viewCard : viewCards, modalita: id ? viewMode : viewModes, 'carte-proposte': id ? viewUserCardAdmin : viewUserCardsAdmin, voti: viewVotes, messaggi: viewMessages, faq: id ? viewFaqItem : viewFaq, impostazioni: viewSettings, backup: viewBackup };
+    const views = { carte: id === 'importa' ? viewImport : id === 'audio' ? viewAudioImport : id ? viewCard : viewCards, modalita: id ? viewMode : viewModes, 'carte-proposte': id ? viewUserCardAdmin : viewUserCardsAdmin, voti: viewVotes, messaggi: viewMessages, 'come-giocare': id ? viewTutorial : viewTutorials, faq: id ? viewFaqItem : viewFaq, impostazioni: viewSettings, backup: viewBackup };
     const view = sec ? views[sec] : viewDashboard;
     if (!view) return go('#/');
     const pending = DATA.modes.filter((m) => m.status === 'pending').length;
@@ -1239,6 +1240,98 @@
     document.getElementById('del').onclick = async (e) => { if (confirm('Eliminare definitivamente questo messaggio?') && await act(e.currentTarget, () => api('DELETE', 'messages/' + encodeURIComponent(x.id)), 'Messaggio eliminato')) go('#/messaggi'); };
   }
 
+  /* ---------------- Come giocare: video tutorial ---------------- */
+  const tutorials = () => [...(DATA.tutorials || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  function viewTutorials($m) {
+    const list = tutorials();
+    $m.innerHTML = `
+      <div class="page-head"><div><h1>Come giocare</h1><p class="muted">Video tutorial mostrati nella voce “Come giocare” della Home. I video restano sul vostro server.</p></div>
+        <a class="btn" href="#/come-giocare/nuovo">${icon('add')}Nuovo tutorial</a></div>
+      <div class="panel"><div class="panel-head"><h2>Video</h2><span class="muted small">Usa le frecce per cambiare l’ordine.</span></div>
+        ${list.length ? `<div class="table-wrap"><table><thead><tr><th>Tutorial</th><th>Video</th><th>Stato</th><th>Ordine</th></tr></thead><tbody>
+          ${list.map((t, i) => `<tr><td><a href="#/come-giocare/${esc(t.id)}" class="title" style="text-decoration:none;color:inherit">${esc(t.title)}</a>${t.description ? `<div class="muted small">${esc(t.description.slice(0, 90))}${t.description.length > 90 ? '…' : ''}</div>` : ''}</td>
+            <td class="small">${t.video ? icon('check_circle', 'fill yes') + ' Caricato' : '<span class="muted">Manca</span>'}</td>
+            <td>${t.published !== false && t.video ? '<span class="badge published">Visibile</span>' : '<span class="badge">Nascosto</span>'}</td>
+            <td class="row" style="flex-wrap:nowrap"><button class="btn secondary sm icon" data-mv="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Sposta su">${icon('arrow_upward')}</button>
+              <button class="btn secondary sm icon" data-mv="${i}" data-d="1" ${i < list.length - 1 ? '' : 'disabled'} aria-label="Sposta giù">${icon('arrow_downward')}</button></td></tr>`).join('')}
+          </tbody></table></div>` : `<p class="empty">${icon('smart_display')} Nessun tutorial: nell’app compare “I video tutorial arrivano presto”.</p>`}
+      </div>`;
+    $m.querySelectorAll('[data-mv]').forEach((b) => b.addEventListener('click', async () => {
+      const i = Number(b.dataset.mv), j = i + Number(b.dataset.d), ids = list.map((t) => t.id);
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      if (await act(b, () => api('POST', 'tutorials-order', { ids }))) route();
+    }));
+  }
+  // Caricamento del video con barra di avanzamento: il file viene inviato così com'è (fino a 500 MB).
+  function uploadVideo(file, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/admin/upload-video');
+      xhr.setRequestHeader('X-Movat-Cms', '1');
+      xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name));
+      xhr.setRequestHeader('Content-Type', file.type);
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+      xhr.onload = () => { let out = {}; try { out = JSON.parse(xhr.responseText); } catch { /* risposta non JSON */ }
+        if (xhr.status === 200) resolve(out); else reject(new Error(out.error || (xhr.status === 413 ? 'Video troppo grande' : 'Caricamento non riuscito'))); };
+      xhr.onerror = () => reject(new Error('Connessione interrotta durante il caricamento'));
+      xhr.send(file);
+    });
+  }
+  function viewTutorial($m, id) {
+    const isNew = id === 'nuovo';
+    const t = isNew ? { title: '', description: '', video: '', poster: '', published: true } : (DATA.tutorials || []).find((x) => x.id === id);
+    if (!t) { $m.innerHTML = `<p class="empty">Tutorial non trovato. <a href="#/come-giocare">Torna ai tutorial</a></p>`; return; }
+    let video = t.video;
+    $m.innerHTML = `
+      <a class="crumb" href="#/come-giocare">${icon('arrow_back')}Come giocare</a>
+      <div class="page-head"><h1>${isNew ? 'Nuovo tutorial' : esc(t.title)}</h1></div>
+      <form class="split" id="f" novalidate>
+        <div class="panel form">
+          <div class="field"><label for="title">Titolo</label><input id="title" name="title" type="text" maxlength="80" value="${esc(t.title)}" placeholder="Es. Come si prepara il mazzo"></div>
+          <div class="field"><label for="description">Descrizione <span class="opt">(facoltativa)</span></label><textarea id="description" name="description" rows="3" maxlength="600">${esc(t.description || '')}</textarea></div>
+          <div class="field"><span class="label">Video</span>
+            <div class="vid-box" id="vid-box"></div>
+            <label class="btn secondary sm" style="margin-top:8px;cursor:pointer">${icon('upload')}<span id="vid-btn">${video ? 'Sostituisci il video' : 'Carica il video'}</span><input type="file" id="vid-file" accept="video/mp4,video/webm" hidden></label>
+            <div class="vid-progress" id="vid-progress" hidden><div class="bar"><span id="vid-bar"></span></div><span id="vid-pct">0%</span></div>
+            <p class="help">MP4 (consigliato) o WebM, fino a 500 MB. Meglio video brevi in 720p o 1080p: si caricano prima anche sui telefoni.</p></div>
+          <div class="field"><span class="label">Immagine di copertina <span class="opt">(facoltativa)</span></span>${uploadField('image', t.poster, { name: 'poster', empty: 'Nessuna copertina: si vede il primo fotogramma del video' })}</div>
+          <label class="check"><input type="checkbox" id="published" ${t.published !== false ? 'checked' : ''}>Visibile nell’app</label>
+          <div class="row"><button class="btn" type="submit">${icon('save')}${isNew ? 'Crea il tutorial' : 'Salva le modifiche'}</button>
+            ${isNew ? '' : `<span class="spacer"></span><button class="btn danger" type="button" id="del">${icon('delete')}Elimina</button>`}</div>
+        </div>
+        <aside></aside>
+      </form>`;
+    const $f = document.getElementById('f'); watchDirty($f); bindUploads($f);
+    const drawVid = () => {
+      document.getElementById('vid-box').innerHTML = video ? `<video controls preload="metadata" src="${esc(asset(video))}#t=0.1"></video><p class="muted small">${esc(video.split('/').pop())}</p>` : `<p class="muted">${icon('smart_display')} Nessun video caricato.</p>`;
+      document.getElementById('vid-btn').textContent = video ? 'Sostituisci il video' : 'Carica il video';
+    };
+    drawVid();
+    document.getElementById('vid-file').addEventListener('change', async (e) => {
+      const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+      if (!/^video\/(mp4|webm)$/.test(file.type)) return toast('Usa un video MP4 o WebM', true);
+      if (file.size > 500 * 1024 * 1024) return toast('Il video supera i 500 MB', true);
+      const $p = document.getElementById('vid-progress'); $p.hidden = false;
+      try {
+        const r = await uploadVideo(file, (f) => { document.getElementById('vid-bar').style.width = Math.round(f * 100) + '%'; document.getElementById('vid-pct').textContent = Math.round(f * 100) + '%'; });
+        video = r.url; dirty = true; drawVid(); toast('Video caricato: ricordati di salvare');
+      } catch (er) { toast(er.message, true); }
+      finally { $p.hidden = true; }
+    });
+    $f.onsubmit = async (e) => {
+      e.preventDefault();
+      const v = { ...Object.fromEntries(new FormData($f)), video, published: document.getElementById('published').checked };
+      if (!v.title.trim()) return toast('Il titolo è obbligatorio', true);
+      if (!video) return toast('Carica il video prima di salvare', true);
+      const r = await act(e.submitter, () => (isNew ? api('POST', 'tutorials', v) : api('PUT', 'tutorials/' + encodeURIComponent(t.id), v)), isNew ? 'Tutorial creato' : 'Modifiche salvate');
+      if (r) { dirty = false; go('#/come-giocare'); }
+    };
+    document.getElementById('del')?.addEventListener('click', async (e) => {
+      if (!confirm('Eliminare questo tutorial e il suo video?')) return;
+      if (await act(e.currentTarget, () => api('DELETE', 'tutorials/' + encodeURIComponent(t.id)), 'Tutorial eliminato')) { dirty = false; go('#/come-giocare'); }
+    });
+  }
+
   /* ---------------- FAQ ---------------- */
   function viewFaq($m) {
     const faq = [...DATA.faq].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
@@ -1355,7 +1448,7 @@
         <h2>Testi generali</h2>
         <div class="field"><label for="welcome">Frase di benvenuto in Home</label><input id="welcome" name="welcome" type="text" maxlength="80" value="${esc(s.welcome)}"></div>
         <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label">Testi sotto le voci del menu in Home</legend>
-          ${[['ascolta', 'Guarda', 'Le carte e ascolta il dialetto'], ['scopri', 'Scopri', 'Le modalità e carte create dagli utenti'], ['crea', 'Crea', 'Le tue modalità di gioco'], ['faq', 'FAQ', 'Le risposte alle domande sul gioco']].map(([k, t, d]) =>
+          ${[['ascolta', 'Guarda', 'Le carte e ascolta il dialetto'], ['scopri', 'Scopri', 'Le modalità e carte create dagli utenti'], ['crea', 'Crea', 'Le tue modalità di gioco'], ['faq', 'FAQ', 'Le risposte alle domande sul gioco'], ['tutorial', 'Come giocare', 'I video tutorial per imparare a giocare']].map(([k, t, d]) =>
             `<label class="field" style="margin-top:6px"><span class="label" style="font-weight:700">${t}</span><input name="homeSub_${k}" type="text" style="font-weight:500" maxlength="80" value="${esc((s.homeSubs && s.homeSubs[k]) || d)}" placeholder="${esc(d)}"></label>`).join('')}
           <p class="help">Se lasci un campo vuoto si usa il testo predefinito.</p></fieldset>
         <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label">Box “Contattaci” in fondo alle FAQ</legend>

@@ -14,6 +14,7 @@
       window.MOVAT_FAQ = d.faq;
       window.MOVAT_FAQ_CATEGORIES = d.faqCategories;
       window.MOVAT_USER_CARDS = d.userCards || [];
+      window.MOVAT_TUTORIALS = d.tutorials || [];
       API = true;
     }
   } catch { /* nessun server: modalità dimostrativa */ }
@@ -147,6 +148,7 @@
       case 'faq': out = viewFaq(query); break;
       case 'contatti': out = viewContact(); break;
       case 'privacy': out = viewPrivacy(); break;
+      case 'come-giocare': out = viewTutorials(); break;
       default: out = viewNotFound();
     }
     if (!out) return; // la vista ha già reindirizzato
@@ -253,6 +255,7 @@
       ['scopri', 'Scopri', subs.scopri || 'Le modalità e carte create dagli utenti', 'icona-scopri.png'],
       ['crea', 'Crea', subs.crea || 'Le tue modalità di gioco', 'icona-crea.png'],
       ['faq', 'FAQ', subs.faq || 'Le risposte alle domande sul gioco', 'icona-faq.png'],
+      ['come-giocare', 'Come giocare', subs.tutorial || 'I video tutorial per imparare a giocare', 'icona-come-giocare.png'],
     ];
     return {
       section: null,
@@ -2323,6 +2326,32 @@
     const a = e.target.closest('a[data-privacy-modal]'); if (!a) return;
     e.preventDefault(); openPrivacyModal();
   });
+  /* ---------------- Come giocare: video tutorial ---------------- */
+  function viewTutorials() {
+    const list = window.MOVAT_TUTORIALS || [];
+    const html = `
+      <div class="page">
+        <div class="tut-head"><img src="assets/img/icona-come-giocare.png" alt=""><div>
+          <h1 class="page-title" style="text-align:left">Come giocare</h1>
+          <p class="page-sub" style="text-align:left">Guarda i video e impara a giocare a MÖVAT! in pochi minuti.</p></div></div>
+        ${list.length ? `<div class="tut-list">${list.map((t, i) => `
+          <article class="tut-item">
+            <div class="tut-video"><video controls playsinline preload="metadata" ${t.poster ? `poster="${esc(t.poster)}"` : ''} src="${esc(t.video)}#t=0.1" aria-label="${esc(t.title)}"></video></div>
+            <div class="tut-text"><p class="tut-n">Video ${i + 1}</p><h2>${esc(t.title)}</h2>${t.description ? `<p>${esc(t.description)}</p>` : ''}</div>
+          </article>`).join('')}</div>`
+          : `<div class="empty">${icon('smart_display')}<h3>I video tutorial arrivano presto</h3><p class="muted">Nel frattempo trovi le risposte ai dubbi più comuni nelle FAQ.</p>
+            <a class="btn small" href="#/faq" style="margin-top:12px">${icon('help')}Vai alle FAQ</a></div>`}
+      </div>`;
+    return {
+      section: 'tutorial', headTitle: 'Come giocare', back: '#/', title: 'Come giocare', html,
+      mount() {
+        // Un solo video alla volta: quando ne parte uno, gli altri (e l'audio delle carte) si fermano.
+        const vids = [...$view.querySelectorAll('video')];
+        vids.forEach((v) => v.addEventListener('play', () => { player.stop(); vids.forEach((o) => { if (o !== v) o.pause(); }); }));
+      },
+    };
+  }
+
   function viewPrivacy() {
     return {
       section: 'privacy', headTitle: 'Privacy', back: '#/', title: 'Informativa privacy',

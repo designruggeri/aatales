@@ -61,7 +61,7 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.webp': 'image/webp', '.gif': 'image/gif', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.md': 'text/plain; charset=utf-8',
-  '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.webm': 'audio/webm',
+  '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.webm': 'video/webm', '.mp4': 'video/mp4',
 };
 // Tipi accettati negli upload del CMS (niente SVG/HTML: verrebbero serviti dallo stesso dominio).
 const UPLOAD_TYPES = {
@@ -171,6 +171,7 @@ function loadDb() {
 
 /*
  * Migrazione dei dati salvati con versioni precedenti (idempotente).
+ * v5: video tutorial ("Come giocare"), caricati dal CMS.
  * v4: avviso facoltativo prima dell'ascolto dell'audio di una carta (audioNote).
  * v3: FAQ collegate a più carte (cardIds).
  * v2: voti legati all'impronta dell'identificativo anonimo del browser (campo "voter"), un solo voto
@@ -216,7 +217,9 @@ function migrate(d) {
     if (!('votingSuspended' in x)) x.votingSuspended = false;
     if (!x.notify) x.notify = { status: 'none' };
   }
-  d.version = 4;
+  // v5: video tutorial della sezione "Come giocare".
+  if (!Array.isArray(d.tutorials)) d.tutorials = [];
+  d.version = 5;
 }
 const AUDIO_NOTE_DEFAULT = 'Attenzione: nella frase in dialetto c’è una parola un po’ volgare. Se ci sono bambini, valuta tu se farla ascoltare.';
 const clampInt = (v, lo, hi, def) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : def; };
@@ -441,7 +444,7 @@ async function serveStatic(req, res, baseDir, relPath, { spa } = {}) {
     const headers = { 'Content-Type': type, ...SECURITY_HEADERS, 'Cache-Control': /\.(html|js|css|json)$/.test(file) ? 'no-cache' : 'public, max-age=86400' };
     // Supporto Range per l'audio (avanzamento nel player).
     const range = req.headers.range && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
-    if (range && type.startsWith('audio/')) {
+    if (range && (type.startsWith('audio/') || type.startsWith('video/'))) {
       const start = range[1] ? Number(range[1]) : 0;
       const end = range[2] ? Math.min(Number(range[2]), st.size - 1) : st.size - 1;
       if (start > end || start >= st.size) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end(); }
@@ -469,7 +472,7 @@ function ratingFor(modeId, key = 'modeId') {
 // Credits (voce nel footer dell'app): una riga per voce, "Ruolo: Nome". Modificabili dal CMS.
 const CREDITS = 'Sviluppo web-app: Andrea Ruggeri\nPronuncia in dialetto: Andrea Bergonzi\nProdotta da: Busa Logistica S.r.l.';
 // Testi sotto le 4 voci della Home, modificabili dal CMS.
-const HOME_SUBS = { ascolta: 'Le carte e ascolta il dialetto', scopri: 'Le modalità e carte create dagli utenti', crea: 'Le tue modalità di gioco', faq: 'Le risposte alle domande sul gioco' };
+const HOME_SUBS = { ascolta: 'Le carte e ascolta il dialetto', scopri: 'Le modalità e carte create dagli utenti', crea: 'Le tue modalità di gioco', faq: 'Le risposte alle domande sul gioco', tutorial: 'I video tutorial per imparare a giocare' };
 const homeSubsOf = (s) => Object.fromEntries(Object.keys(HOME_SUBS).map((k) => [k, (s.homeSubs && s.homeSubs[k]) || HOME_SUBS[k]]));
 // Box "Contattaci" in fondo alle FAQ, modificabile dal CMS.
 const CONTACT = { text: 'Non trovi la risposta? Contattaci!', email: 'a.ruggeri@busatrasportisrl.it', subject: 'Ho una domanda riguardo a Movat' };
@@ -496,6 +499,8 @@ function publicContent() {
       id: c.id, title: c.title, dialect: c.dialect, translation: c.translation, text: c.text, author: c.author,
       date: (c.publishedAt || c.createdAt).slice(0, 10), updatedAt: c.updatedAt, votingOpen: !c.votingSuspended, ...ratingFor(c.id, 'cardId'),
     })),
+    tutorials: (db.tutorials || []).filter((t) => t.published !== false && t.video).sort((a, z) => (a.order ?? 0) - (z.order ?? 0))
+      .map(({ id, title, description, video, poster }) => ({ id, title, description, video, poster: poster || null })),
     faqCategories: db.faqCategories,
     faq: [...db.faq].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((f) => ({
       // I pulsanti verso altre sezioni non vengono più mostrati (portavano fuori dalle FAQ).
@@ -1216,6 +1221,75 @@ on('PUT', '/api/admin/faq-categories', async (req) => {
   for (const [from, to] of Object.entries(renames || {})) db.faq.forEach((f) => { if (f.category === from) f.category = str(to, 40); });
   db.faq.forEach((f) => { if (!list.includes(f.category)) f.category = list[0]; });
   db.faqCategories = list; await save(); return { ok: true, categories: list };
+});
+
+/* Come giocare: video tutorial */
+const MAX_VIDEO = Math.max(10, Number(process.env.MAX_VIDEO_MB) || 500) * 1024 * 1024;
+// Caricamento di un video: il file arriva così com'è (non in base64) e viene scritto direttamente su disco.
+// Si accettano solo MP4 e WebM veri (controllo dei primi byte).
+on('POST', '/api/admin/upload-video', async (req) => {
+  const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  const ext = { 'video/mp4': '.mp4', 'video/webm': '.webm' }[type];
+  if (!ext) { req.resume(); throw new HttpError(415, 'Formato non supportato: usa un video MP4 (consigliato) o WebM.'); }
+  if (Number(req.headers['content-length']) > MAX_VIDEO) { req.resume(); throw new HttpError(413, `Video troppo grande (massimo ${Math.round(MAX_VIDEO / 1048576)} MB)`); }
+  let base = 'video';
+  try { base = path.parse(decodeURIComponent(String(req.headers['x-filename'] || 'video'))).name; } catch { /* nome non valido */ }
+  const name = `video-${Date.now().toString(36)}-${slugify(base)}${ext}`;
+  const tmp = path.join(UPLOAD_DIR, name + '.part');
+  const head = [];
+  let size = 0;
+  await new Promise((resolve, reject) => {
+    const out = fs.createWriteStream(tmp);
+    const fail = (e) => { out.destroy(); req.destroy(); fs.rm(tmp, { force: true }, () => reject(e)); };
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > MAX_VIDEO) return fail(new HttpError(413, `Video troppo grande (massimo ${Math.round(MAX_VIDEO / 1048576)} MB)`));
+      if (head.length < 16) head.push(...c.subarray(0, 16 - head.length));
+      if (!out.write(c)) { req.pause(); out.once('drain', () => req.resume()); }
+    });
+    req.on('end', () => out.end(resolve));
+    req.on('error', fail); out.on('error', fail);
+  });
+  const h = Buffer.from(head);
+  const ok = (ext === '.mp4' && h.subarray(4, 8).toString() === 'ftyp') || (ext === '.webm' && h.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])));
+  if (!size || !ok) { await fsp.rm(tmp, { force: true }); throw new HttpError(415, 'Il file non è un video MP4 o WebM valido'); }
+  await fsp.rename(tmp, path.join(UPLOAD_DIR, name));
+  return { url: 'uploads/' + name, size };
+});
+function tutorialFrom(b, existing = {}) {
+  const title = str(b.title, 80);
+  if (!title) throw new HttpError(422, 'Il titolo è obbligatorio');
+  const video = str(b.video, 300);
+  if (video && !/^uploads\/video-[\w.-]+\.(mp4|webm)$/.test(video)) throw new HttpError(422, 'Video non valido');
+  return { ...existing, title, description: str(b.description, 600), video, poster: str(b.poster, 300), published: b.published !== false && b.published !== 'false', updatedAt: now() };
+}
+// Il file video di un tutorial eliminato o sostituito si cancella, se non è usato da altri tutorial.
+async function dropVideo(url) {
+  if (!url || !/^uploads\/video-/.test(url) || (db.tutorials || []).some((t) => t.video === url)) return;
+  await fsp.rm(path.join(UPLOAD_DIR, path.basename(url)), { force: true });
+}
+on('POST', '/api/admin/tutorials', async (req) => {
+  const t = { id: uid('tut_'), ...tutorialFrom(await readJson(req)), order: Math.max(-1, ...db.tutorials.map((x) => x.order ?? 0)) + 1, createdAt: now() };
+  db.tutorials.push(t); await save(); return t;
+});
+on('PUT', '/api/admin/tutorials/:id', async (req, p) => {
+  const i = db.tutorials.findIndex((t) => t.id === p.id); if (i < 0) throw new HttpError(404, 'Tutorial non trovato');
+  const old = db.tutorials[i].video;
+  db.tutorials[i] = tutorialFrom(await readJson(req), db.tutorials[i]);
+  await save();
+  if (old !== db.tutorials[i].video) await dropVideo(old);
+  return db.tutorials[i];
+});
+on('DELETE', '/api/admin/tutorials/:id', async (req, p) => {
+  const t = db.tutorials.find((x) => x.id === p.id); if (!t) throw new HttpError(404, 'Tutorial non trovato');
+  db.tutorials = db.tutorials.filter((x) => x.id !== p.id); await save();
+  await dropVideo(t.video);
+  return { ok: true };
+});
+on('POST', '/api/admin/tutorials-order', async (req) => {
+  const { ids } = await readJson(req);
+  (ids || []).forEach((id, i) => { const t = db.tutorials.find((x) => x.id === id); if (t) t.order = i; });
+  await save(); return { ok: true };
 });
 
 /* Impostazioni e testi */

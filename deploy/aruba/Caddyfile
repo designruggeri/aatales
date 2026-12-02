@@ -1,8 +1,13 @@
 # Caddy ottiene e rinnova da solo il certificato HTTPS (Let's Encrypt).
 __DOMAIN__ {
 	encode zstd gzip
-	# Upload del CMS (immagini e audio) fino a 25 MB
-	request_body {
+	# Upload del CMS: video tutorial fino a 500 MB, tutto il resto (immagini, audio) fino a 25 MB
+	@video path /api/admin/upload-video
+	request_body @video {
+		max_size 520MB
+	}
+	@other not path /api/admin/upload-video
+	request_body @other {
 		max_size 26MB
 	}
 	reverse_proxy 127.0.0.1:8000
