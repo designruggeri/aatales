@@ -257,9 +257,9 @@
       ['ascolta', 'Guarda', subs.ascolta || 'Le carte e ascolta il dialetto', 'icona-guarda.png'],
       ['scopri', 'Scopri', subs.scopri || 'Le modalità e carte create dagli utenti', 'icona-scopri.png'],
       ['crea', 'Crea', subs.crea || 'Le tue modalità di gioco', 'icona-crea.png'],
-      ['faq', 'FAQ', subs.faq || 'Le risposte alle domande sul gioco', 'icona-faq.png'],
       // Visibile a tutti solo quando è pubblicata dal CMS; prima solo in anteprima per chi è collegato al CMS.
       ...(tutorialsOn() ? [['come-giocare', 'Come giocare', subs.tutorial || 'I video tutorial per imparare a giocare', 'icona-come-giocare.png']] : []),
+      ['faq', 'FAQ', subs.faq || 'Le risposte alle domande sul gioco', 'icona-faq.png'],
     ];
     return {
       section: null,
