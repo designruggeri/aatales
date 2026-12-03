@@ -2344,7 +2344,7 @@
           <button type="button" class="tut-card" data-tut="${i}" aria-label="Guarda il video ${i + 1}: ${esc(t.title)}">
             <span class="tut-thumb">${t.poster ? `<img src="${esc(t.poster)}" alt="" loading="lazy">` : `<video muted playsinline preload="metadata" src="${esc(t.video)}#t=0.1" tabindex="-1" aria-hidden="true"></video>`}
               <span class="tut-play">${icon('play_arrow', 'fill')}</span></span>
-            <span class="tut-cap"><small>Video ${i + 1}</small><b>${esc(t.title)}</b>${t.description ? `<span>${esc(t.description)}</span>` : ''}</span>
+            <span class="tut-cap"><small>${esc(t.label || `Video ${i + 1}`)}</small><b>${esc(t.title)}</b>${t.description ? `<span>${esc(t.description)}</span>` : ''}</span>
           </button>`).join('')}</div>`
           : `<div class="empty">${icon('smart_display')}<h3>I video tutorial arrivano presto</h3><p class="muted">Nel frattempo trovi le risposte ai dubbi più comuni nelle FAQ.</p>
             <a class="btn small" href="#/faq" style="margin-top:12px">${icon('help')}Vai alle FAQ</a></div>`}

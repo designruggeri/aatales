@@ -1290,7 +1290,7 @@
   }
   function viewTutorial($m, id) {
     const isNew = id === 'nuovo';
-    const t = isNew ? { title: '', description: '', video: '', poster: '', published: true } : (DATA.tutorials || []).find((x) => x.id === id);
+    const t = isNew ? { title: '', label: '', description: '', video: '', poster: '', published: true } : (DATA.tutorials || []).find((x) => x.id === id);
     if (!t) { $m.innerHTML = `<p class="empty">Tutorial non trovato. <a href="#/come-giocare">Torna ai tutorial</a></p>`; return; }
     let video = t.video;
     $m.innerHTML = `
@@ -1298,6 +1298,7 @@
       <div class="page-head"><h1>${isNew ? 'Nuovo tutorial' : esc(t.title)}</h1></div>
       <form class="split" id="f" novalidate>
         <div class="panel form">
+          <div class="field"><label for="label">Scritta sopra il titolo <span class="opt">(facoltativa)</span></label><input id="label" name="label" type="text" maxlength="40" value="${esc(t.label || '')}" placeholder="Video ${isNew ? (DATA.tutorials || []).length + 1 : (DATA.tutorials || []).filter((x) => x.published !== false && x.video).sort((a, z) => (a.order ?? 0) - (z.order ?? 0)).findIndex((x) => x.id === t.id) + 1 || 1}"><p class="help">La piccola scritta verde sotto la copertina, ad esempio “Video 1”, “Base” o “Per esperti”. Se la lasci vuota compare “Video” con il numero in elenco.</p></div>
           <div class="field"><label for="title">Titolo</label><input id="title" name="title" type="text" maxlength="80" value="${esc(t.title)}" placeholder="Es. Come si prepara il mazzo"></div>
           <div class="field"><label for="description">Descrizione <span class="opt">(facoltativa)</span></label><textarea id="description" name="description" rows="3" maxlength="600">${esc(t.description || '')}</textarea></div>
           <div class="field"><span class="label">Video</span>

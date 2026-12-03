@@ -508,7 +508,7 @@ function publicContent(req) {
       date: (c.publishedAt || c.createdAt).slice(0, 10), updatedAt: c.updatedAt, votingOpen: !c.votingSuspended, ...ratingFor(c.id, 'cardId'),
     })),
     tutorials: !tut.visible ? [] : (db.tutorials || []).filter((t) => t.published !== false && t.video).sort((a, z) => (a.order ?? 0) - (z.order ?? 0))
-      .map(({ id, title, description, video, poster }) => ({ id, title, description, video, poster: poster || null })),
+      .map(({ id, title, label, description, video, poster }) => ({ id, title, label: label || null, description, video, poster: poster || null })),
     faqCategories: db.faqCategories,
     faq: [...db.faq].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((f) => ({
       // I pulsanti verso altre sezioni non vengono più mostrati (portavano fuori dalle FAQ).
@@ -1269,7 +1269,7 @@ function tutorialFrom(b, existing = {}) {
   if (!title) throw new HttpError(422, 'Il titolo è obbligatorio');
   const video = str(b.video, 300);
   if (video && !/^uploads\/video-[\w.-]+\.(mp4|webm)$/.test(video)) throw new HttpError(422, 'Video non valido');
-  return { ...existing, title, description: str(b.description, 600), video, poster: str(b.poster, 300), published: b.published !== false && b.published !== 'false', updatedAt: now() };
+  return { ...existing, title, label: str(b.label, 40), description: str(b.description, 600), video, poster: str(b.poster, 300), published: b.published !== false && b.published !== 'false', updatedAt: now() };
 }
 // Il file video di un tutorial eliminato o sostituito si cancella, se non è usato da altri tutorial.
 async function dropVideo(url) {
