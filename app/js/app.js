@@ -2352,28 +2352,63 @@
     return {
       section: 'tutorial', headTitle: 'Come giocare', back: '#/', title: 'Come giocare', html,
       mount() {
-        $view.querySelectorAll('[data-tut]').forEach((b) => b.addEventListener('click', () => openVideo(list[Number(b.dataset.tut)], b)));
+        $view.querySelectorAll('[data-tut]').forEach((b) => b.addEventListener('click', () => openVideo(list, Number(b.dataset.tut), b)));
       },
     };
   }
   // Video a tutto schermo: sfondo nero, solo i comandi del player e la X in alto a destra.
   // Si chiude anche con il tasto "indietro" del telefono o con Esc.
   let videoOverlay = null;
-  function openVideo(t, opener) {
+  // Quanti secondi prima della fine compare la domanda sul video successivo, e per quanto resta visibile.
+  const NEXT_ASK_BEFORE = 10, NEXT_ASK_FOR = 7;
+  function openVideo(list, index, opener) {
+    let t = list[index];
     if (!t || videoOverlay) return;
     player.stop();
     const el = document.createElement('div');
     el.className = 'video-full'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', t.title);
-    el.innerHTML = `<video controls autoplay playsinline ${t.poster ? `poster="${esc(t.poster)}"` : ''} src="${esc(t.video)}"></video>
+    el.innerHTML = `<video controls autoplay playsinline></video>
+      <div class="vf-next" role="status" aria-live="polite" hidden></div>
       <button type="button" class="vf-close" aria-label="Chiudi il video">${icon('close')}</button>`;
     document.body.appendChild(el);
     document.documentElement.classList.add('video-open');
-    const video = el.querySelector('video');
-    video.play().catch(() => { /* se il browser blocca l'avvio automatico, basta premere play */ });
+    const video = el.querySelector('video'), $next = el.querySelector('.vf-next');
+    // Stato della domanda "guardare il successivo?": già chiesta per questo video, risposta sì, timer di chiusura.
+    let asked = false, autoNext = false, hideTimer = null;
+    const hideNext = () => { clearTimeout(hideTimer); $next.classList.remove('show'); hideTimer = setTimeout(() => { $next.hidden = true; }, 250); };
+    const showNext = (html, ms) => {
+      clearTimeout(hideTimer); $next.innerHTML = html; $next.hidden = false;
+      requestAnimationFrame(() => $next.classList.add('show'));
+      if (ms) hideTimer = setTimeout(hideNext, ms);
+    };
+    function load(i) {
+      index = i; t = list[i]; asked = false; autoNext = false; hideNext();
+      el.setAttribute('aria-label', t.title);
+      if (t.poster) video.setAttribute('poster', t.poster); else video.removeAttribute('poster');
+      video.src = t.video;
+      video.play().catch(() => { /* se il browser blocca l'avvio automatico, basta premere play */ });
+    }
+    video.addEventListener('timeupdate', () => {
+      const nx = list[index + 1];
+      if (asked || !nx || !video.duration || !isFinite(video.duration)) return;
+      const left = video.duration - video.currentTime;
+      // Nei video molto brevi la domanda arriva a metà, così resta il tempo di rispondere.
+      if (left > Math.min(NEXT_ASK_BEFORE, video.duration / 2) || left < 1) return;
+      asked = true;
+      showNext(`<span class="vf-next-txt"><small>Alla fine guardi il prossimo video?</small><b>${esc(nx.title)}</b></span>
+        <button type="button" class="vf-yes">Sì</button><button type="button" class="vf-no" aria-label="No, grazie">No</button>`, NEXT_ASK_FOR * 1000);
+      $next.querySelector('.vf-yes').addEventListener('click', () => {
+        autoNext = true;
+        showNext(`<span class="vf-next-txt"><small>Alla fine parte</small><b>${esc(nx.title)}</b></span>`, 2500);
+      });
+      $next.querySelector('.vf-no').addEventListener('click', hideNext);
+    });
+    video.addEventListener('ended', () => { if (autoNext && list[index + 1]) load(index + 1); else hideNext(); });
     const onKey = (e) => { if (e.key === 'Escape') close(); };
     const onPop = () => close(true);
     function close(fromHistory) {
       if (!videoOverlay) return;
+      clearTimeout(hideTimer);
       video.pause(); video.removeAttribute('src'); video.load();
       el.remove(); videoOverlay = null;
       document.documentElement.classList.remove('video-open');
@@ -2388,6 +2423,7 @@
     el.querySelector('.vf-close').addEventListener('click', () => close());
     el.querySelector('.vf-close').focus();
     videoOverlay = { el, close };
+    load(index);
   }
 
   function viewPrivacy() {
