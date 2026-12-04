@@ -296,6 +296,7 @@ export function createTombolaServer(opts: ServerOptions) {
   A.get('/games/:id', wrap((req) => ({ game: admin.gameView(Number(req.params.id)), active: admin.activeSummary(Number(req.params.id)) })));
   A.put('/games/:id', json, requireJson, wrap((req) => admin.updateGame(Number(req.params.id), req.body)));
   A.post('/games/:id/duplicate', json, wrap((req) => ({ id: admin.duplicateGame(Number(req.params.id), req.body?.name) })));
+  A.post('/games/:id/simulate', wrap((req) => ({ id: admin.simulateGame(Number(req.params.id)) })));
   A.post('/games/:id/reset-test', wrap((req) => admin.resetTestGame(Number(req.params.id))));
   A.delete('/games/:id', wrap((req) => admin.deleteGame(Number(req.params.id))));
   A.post('/games/:id/select', wrap((req) => engine.mutate('admin', 'partita_selezionata', () => engine.selectGame(Number(req.params.id)))));

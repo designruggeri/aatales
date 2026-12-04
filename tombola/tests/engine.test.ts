@@ -390,6 +390,36 @@ describe('premi, display e persistenza', () => {
     expect(() => t.admin.updateGame(t.gameId, { rules: { oneWinPerRow: false } })).toThrow(/congelate/);
   });
 
+  it('simulazione: copia di prova con stesse regole, premi e cartelle; si gioca e si azzera senza toccare la reale', () => {
+    const t = setup({ rules: { tieBreak: 'sorteggio' } });
+    const simId = t.admin.simulateGame(t.gameId);
+    const sim = t.admin.gameView(simId);
+    expect(sim).toMatchObject({ isTest: true, status: 'setup', activeCards: 2 });
+    expect(sim.name).toBe('Partita test (prova)');
+    expect(sim.rules.tieBreak).toBe('sorteggio');
+    expect(t.admin.listPrizes(simId).map((p) => [p.title, p.quantity])).toEqual(t.admin.listPrizes(t.gameId).map((p) => [p.title, p.quantity]));
+    // Si gioca come una partita vera…
+    t.call(() => t.engine.startGame(simId));
+    const drawn = new Set<number>();
+    for (const n of [1, 12]) {
+      const remaining = [...Array(90).keys()].map((i) => i + 1).filter((x) => !drawn.has(x));
+      t.engine.rand = () => remaining.indexOf(n);
+      t.advance();
+      expect(t.call(() => t.engine.draw(simId, drawn.size)).ok).toBe(true);
+      drawn.add(n);
+    }
+    t.call(() => t.engine.openClaimCheck(simId));
+    t.call(() => t.engine.addClaim(simId, { code: 'T0001', category: 'ambo', row: 1 }));
+    expect(t.call(() => t.engine.confirmClaims(simId)).ok).toBe(true);
+    // …le vincite restano fuori dall'archivio reale…
+    expect(t.admin.winnersArchive()).toHaveLength(0);
+    expect(t.admin.winnersArchive({ includeTest: true })).toHaveLength(1);
+    // …e si azzera, mentre la partita reale resta intatta.
+    t.admin.resetTestGame(simId);
+    expect(t.admin.gameView(simId)).toMatchObject({ status: 'setup', draws: 0, awards: 0 });
+    expect(t.admin.gameView(t.gameId)).toMatchObject({ isTest: false, status: 'setup', draws: 0 });
+  });
+
   it('prova: la partita di test si azzera, quella reale no', () => {
     const t = setup();
     t.start();

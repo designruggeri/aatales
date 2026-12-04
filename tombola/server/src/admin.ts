@@ -177,13 +177,13 @@ export class Admin {
     }, { id, ...input });
   }
 
-  private copyGame(srcId: number, eventId: number, name: string | null): number {
+  private copyGame(srcId: number, eventId: number, name: string | null, isTest?: boolean): number {
     const g = this.engine.game(srcId) as unknown as Record<string, unknown>;
     const count = (this.db.prepare('SELECT COUNT(*) AS c FROM games WHERE event_id=?').get(eventId) as { c: number }).c;
     const newId = Number(
       this.db
         .prepare('INSERT INTO games(event_id,name,sort_order,status,is_test,rules_json,created_at) VALUES(?,?,?,?,?,?,?)')
-        .run(eventId, name ?? String(g.name), count + 1, 'setup', Number(g.is_test), String(g.rules_json), Date.now()).lastInsertRowid,
+        .run(eventId, name ?? String(g.name), count + 1, 'setup', (isTest ?? Number(g.is_test)) ? 1 : 0, String(g.rules_json), Date.now()).lastInsertRowid,
     );
     const prizes = this.db.prepare('SELECT * FROM prizes WHERE game_id=? ORDER BY sort_order, id').all(srcId) as Record<string, unknown>[];
     for (const p of prizes) {
@@ -208,6 +208,17 @@ export class Admin {
       .prepare('INSERT INTO game_cards(game_id,card_id,activated_at) SELECT ?, card_id, ? FROM game_cards WHERE game_id=?')
       .run(newId, Date.now(), srcId);
     return newId;
+  }
+
+  /**
+   * Copia di prova di una partita (anche reale): stesse regole, premi e cartelle attive, ma marcata come prova.
+   * Si gioca, si azzera e si elimina liberamente; le sue vincite restano fuori dall'archivio reale.
+   */
+  simulateGame(id: number): number {
+    return this.engine.mutate('admin', 'simulazione_creata', () => {
+      const g = this.engine.game(id);
+      return this.copyGame(id, g.event_id, `${g.name} (prova)`, true);
+    });
   }
 
   /** Duplica la partita (stessa serata): utile anche per "ricominciare" una partita reale senza cancellarne la storia. */

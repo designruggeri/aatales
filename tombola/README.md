@@ -80,6 +80,8 @@ Se il collegamento cade, il tabellone resta sull'ultimo stato confermato, il tel
 7. **Aspetto** → titolo, colori, decorazioni natalizie, logo Busa (va caricato il file originale: il progetto non lo ricostruisce).
 8. *Serate e partite* → **Mostra sul tabellone** → dal telefono **Avvia partita**.
 
+**Simulare le tue partite prima della serata**: in *Serate e partite* clicca **Simula (copia di prova)** sulla partita. Nasce “Nome partita (prova)” nella stessa serata, con le stesse regole, gli stessi premi e le stesse cartelle attive. Mostrala sul tabellone, avviala e giocala dal telefono (o dal *Telecomando di riserva* del portatile) fino alla fine: verifiche con le cartelle stampate, vincite, pari merito, rivelazione dei premi, chiusura. *Azzera prova* la riporta all'inizio per rigiocarla; *Elimina* la toglie. La partita reale non viene toccata e le vincite di prova restano fuori dall'archivio dei vincitori. Se modifichi la partita reale (premi, cartelle), crea una nuova simulazione: la copia non si aggiorna da sola.
+
 Per provare tutto senza toccare i dati reali: *Panoramica* → **Crea dati dimostrativi** (serata e partita di PROVA, 1.000 cartelle demo con 70 attive, premi di esempio). La partita di prova si azzera all'infinito con *Azzera prova*.
 
 ## 5. Regole implementate

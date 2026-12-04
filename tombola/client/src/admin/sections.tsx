@@ -358,6 +358,26 @@ function GameRow({ g, ctx, go }: { g: GameView; ctx: AdminCtx; go: (s: string) =
           <button className="btn small ghost" onClick={() => ctx.act(() => api(`/api/admin/games/${g.id}/duplicate`, { method: 'POST', json: {} }), 'Partita duplicata')}>
             Duplica
           </button>
+          {!g.isTest && (
+            <button
+              className="btn small ghost"
+              onClick={async () => {
+                const ok = await ctx.confirm({
+                  title: `Simulare “${g.name}”?`,
+                  body: (
+                    <>
+                      <p>Crea “{g.name} (prova)” nella stessa serata, con le stesse regole, gli stessi premi e le stesse cartelle attive.</p>
+                      <p>La copia è marcata PROVA: puoi giocarla dall'inizio alla fine, azzerarla e rigiocarla, poi eliminarla. La partita reale non viene toccata e le vincite di prova non finiscono nell'archivio dei vincitori.</p>
+                    </>
+                  ),
+                  confirmLabel: 'Crea simulazione',
+                });
+                if (ok !== null) ctx.act(() => api(`/api/admin/games/${g.id}/simulate`, { method: 'POST' }), 'Simulazione creata: premi “Mostra sul tabellone” sulla riga “(prova)”');
+              }}
+            >
+              Simula (copia di prova)
+            </button>
+          )}
           {g.isTest && g.status !== 'setup' && (
             <button
               className="btn small ghost"
