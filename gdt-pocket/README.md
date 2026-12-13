@@ -41,6 +41,7 @@ Esempio: `ANTHROPIC_API_KEY=sk-ant-... PUBLIC_URL=https://gdt.miosito.it node se
 - **Mazzi:** carichi il retro e **trascini tutte le immagini delle carte insieme**. Il nome del file diventa il nome della carta; `goblin x3.png` crea 3 copie. Puoi riordinare, rinominare, sostituire immagini e scegliere il formato (verticale, orizzontale, quadrato).
 - **Dadi:** carichi un'immagine per ogni faccia (anche tutte insieme) con un'etichetta; oppure crei al volo un dado numerico (D6, D20…).
 - **Manuali:** trascini PDF o JPG anche in blocco. Il testo dei PDF viene indicizzato per la ricerca; più immagini possono diventare un unico manuale (una immagine per pagina). Con la chiave AI attiva, anche le immagini e i PDF scansionati vengono trascritti. Il testo indicizzato si può correggere a mano.
+- **Manuali di testo:** con *Incolla un testo* copi e incolli un regolamento (da un sito, una mail, un documento); in alternativa trascini file Word (`.docx`), OpenDocument (`.odt`), `.txt`, `.md`, `.rtf` o `.html`. Il testo viene diviso in sezioni, è subito cercabile e si legge nell'app come una pagina impaginata. Le righe che iniziano con `#` diventano titoli (`#`, `##`, `###`); i titoli dei documenti Word vengono riconosciuti da soli. I vecchi file `.doc` vanno prima salvati come `.docx`.
 - **Regole stanze:** le regole con cui parte ogni stanza multigiocatore:
   - per ogni mazzo: condiviso da tutti, **uno per squadra** o solo del master; carte pescate visibili a tutti o **solo a chi le pesca**;
   - dadi attivi e chi può lanciarli;

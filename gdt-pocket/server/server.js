@@ -144,7 +144,7 @@ const gameManuals = (gid) => db.manuals.filter((m) => m.gameId === gid);
 const ctxFor = (gid) => ({ decks: gameDecks(gid), dice: gameDice(gid) });
 
 function publicManual(m) {
-  return { id: m.id, gameId: m.gameId, title: m.title, files: m.files, pageCount: (m.pages || []).length, indexed: (m.pages || []).some((p) => p.text && p.text.length > 20), createdAt: m.createdAt };
+  return { id: m.id, gameId: m.gameId, title: m.title, kind: m.kind === 'text' ? 'text' : 'file', files: m.files, pageCount: (m.pages || []).length, indexed: (m.pages || []).some((p) => p.text && p.text.length > 20), createdAt: m.createdAt };
 }
 
 function gameSummary(g) {
@@ -286,6 +286,8 @@ function cleanFaces(list, prev = []) {
 function cleanManual(b, m = {}) {
   const out = Object.assign({}, m);
   if ('title' in b) out.title = str(b.title, 150) || 'Manuale';
+  if ('kind' in b) out.kind = b.kind === 'text' ? 'text' : 'file';
+  if ('source' in b) out.source = str(b.source, 200);
   if ('files' in b) {
     out.files = (Array.isArray(b.files) ? b.files : []).slice(0, 500).map((f) => ({
       url: url(f.url), name: str(f.name, 200), type: f.type === 'pdf' ? 'pdf' : 'image', pages: Math.max(1, parseInt(f.pages, 10) || 1),
@@ -328,7 +330,9 @@ route('GET', '/api/games/:id', (req, res, p) => {
 route('GET', '/api/manuals/:id/pages', (req, res, p) => {
   const m = db.manuals.find((x) => x.id === p.id);
   if (!m) return bad(res, 'Manuale non trovato', 404);
-  ok(res, { id: m.id, pages: (m.pages || []).map((x) => ({ n: x.n, file: x.file, filePage: x.filePage })) });
+  // Per i manuali di testo le pagine sono il contenuto stesso da leggere.
+  const withText = m.kind === 'text';
+  ok(res, { id: m.id, kind: withText ? 'text' : 'file', pages: (m.pages || []).map((x) => (withText ? { n: x.n, file: x.file, filePage: x.filePage, text: x.text } : { n: x.n, file: x.file, filePage: x.filePage })) });
 });
 
 route('POST', '/api/games/:id/local', async (req, res, p) => {

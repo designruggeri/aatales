@@ -359,6 +359,7 @@ input[type=color] { width: 56px; height: 38px; border: 1px solid var(--line); bo
 .manual:hover { border-color: var(--pink); transform: translateY(-2px); box-shadow: var(--shadow-lift); }
 .manual .ic { width: 44px; height: 54px; border-radius: 4px 14px 4px 4px; background: var(--pink); color: #1F1B33; display: grid; place-items: center; flex: none; }
 .manual .ic.img { background: var(--teal); }
+.manual .ic.txt { background: var(--yellow); }
 .manual .ic .ico { width: 22px; height: 22px; }
 .ask { display: flex; gap: .5rem; }
 .answer { border: 1px solid var(--line); border-left: 5px solid var(--blue); border-radius: var(--radius); padding: .9rem 1.1rem; margin-top: .9rem; background: var(--surface-2); animation: enter .42s var(--ease) both; }
@@ -375,6 +376,19 @@ input[type=color] { width: 56px; height: 38px; border: 1px solid var(--line); bo
 .viewer-h .grow { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: .5rem; align-items: center; }
 .viewer-b { flex: 1; min-height: 0; display: flex; }
 .viewer-b .pages { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 1rem; padding: 1rem; }
+.text-page { width: min(100%, 820px); background: var(--surface); color: var(--ink); border-radius: .5rem; padding: 1.6rem 1.8rem; box-shadow: 0 4px 24px rgba(0, 0, 0, .35); line-height: 1.65; font-size: 1.02rem; scroll-margin-top: 1rem; border-top: 6px solid var(--yellow); }
+.text-page.flash { animation: flashPage 1.6s ease-out; }
+@keyframes flashPage { 0% { box-shadow: 0 0 0 6px var(--pink); } 100% { box-shadow: 0 4px 24px rgba(0, 0, 0, .35); } }
+.text-page-n { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-bottom: .6rem; }
+.text-page h2, .text-page h3, .text-page h4 { line-height: 1.25; margin: 1.1em 0 .45em; scroll-margin-top: 1rem; }
+@media (max-width: 767px) { .viewer-h #vSec { max-width: 46vw; } }
+.text-page h2 { font-size: 1.45rem; } .text-page h3 { font-size: 1.2rem; } .text-page h4 { font-size: 1.05rem; }
+.text-page > :first-child, .text-page-n + * { margin-top: 0; }
+.text-page p { margin: 0 0 .85em; }
+.text-page ul { margin: 0 0 .85em; padding-left: 1.3em; }
+.text-page table { border-collapse: collapse; width: 100%; margin: 0 0 .85em; font-size: .95rem; }
+.text-page td { border: 1px solid var(--line); padding: .35rem .5rem; vertical-align: top; }
+@media (max-width: 767px) { .text-page { padding: 1.1rem 1rem; font-size: 1rem; } }
 .viewer-b .pages img, .viewer-b canvas { max-width: min(100%, 1000px); background: #FFFDF8; box-shadow: 0 4px 24px rgba(0, 0, 0, .4); }
 
 /* ---------- Finestre, lightbox, notifiche ---------- */

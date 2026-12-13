@@ -796,8 +796,8 @@
     function renderManuals() {
       $('aiBadge').innerHTML = meta.ai && meta.ai.enabled ? `<span class="tag green">${icon('sparkles')} AI + ricerca online</span>` : `<span class="tag" title="Configura ANTHROPIC_API_KEY sul server per attivare le risposte AI">${icon('search')} Ricerca per parole chiave</span>`;
       $('manuals').innerHTML = game.manuals.length ? `<div class="manual-list">${game.manuals.map((m) => `<div class="manual" data-manual="${esc(m.id)}">
-        <div class="ic ${m.files[0] && m.files[0].type === 'image' ? 'img' : ''}">${icon(m.files[0] && m.files[0].type === 'image' ? 'image' : 'file')}</div>
-        <div class="grow"><b>${esc(m.title)}</b><div class="muted small mono">${m.pageCount || m.files.length} pagine ${m.indexed ? '' : '· <span title="Testo non indicizzato: la ricerca non lo trova">non indicizzato</span>'}</div></div></div>`).join('')}</div>`
+        <div class="ic ${m.kind === 'text' ? 'txt' : m.files[0] && m.files[0].type === 'image' ? 'img' : ''}">${icon(m.kind === 'text' ? 'note' : m.files[0] && m.files[0].type === 'image' ? 'image' : 'file')}</div>
+        <div class="grow"><b>${esc(m.title)}</b><div class="muted small mono">${m.kind === 'text' ? `testo · ${m.pageCount} ${m.pageCount === 1 ? 'sezione' : 'sezioni'}` : `${m.pageCount || m.files.length} pagine`} ${m.indexed ? '' : '· <span title="Testo non indicizzato: la ricerca non lo trova">non indicizzato</span>'}</div></div></div>`).join('')}</div>`
         : `<div class="empty"><span class="big">${icon('book')}</span>Nessun manuale caricato per questo gioco.</div>`;
     }
     $('manuals').addEventListener('click', (e) => { const m = e.target.closest('[data-manual]'); if (m) openManual(manualsById[m.dataset.manual], 0, 1); });
@@ -838,7 +838,7 @@
         html += `<div class="answer web"><b>Fonti online</b><div class="web-res">${r.webResults.map((w) => `<a href="${esc(w.url)}" target="_blank" rel="noopener">${icon('link')}<span>${esc(w.title || w.url)}<span class="muted small mono" style="display:block">${esc(new URL(w.url).hostname)}</span></span></a>`).join('')}</div></div>`;
       }
       if (r.hits && r.hits.length) {
-        html += `<div class="answer manual-src"><b>Pagine dei manuali pertinenti</b>${r.hits.map((h) => `<div class="hit"><div class="row"><b>${esc(h.manualTitle)}</b><span class="tag mono">pag. ${h.page}</span><span class="grow"></span><button class="btn sm" data-openpage="${esc(h.manualId)}" data-file="${h.fileIndex}" data-fpage="${h.filePage}">${icon('book')} Apri pagina</button></div><div class="small muted" style="margin-top:4px">${highlight(h.snippet, q)}</div></div>`).join('')}</div>`;
+        html += `<div class="answer manual-src"><b>Pagine dei manuali pertinenti</b>${r.hits.map((h) => `<div class="hit"><div class="row"><b>${esc(h.manualTitle)}</b><span class="tag mono">${h.kind === 'text' ? 'sez.' : 'pag.'} ${h.page}</span><span class="grow"></span><button class="btn sm" data-openpage="${esc(h.manualId)}" data-file="${h.fileIndex}" data-fpage="${h.filePage}">${icon('book')} ${h.kind === 'text' ? 'Apri sezione' : 'Apri pagina'}</button></div><div class="small muted" style="margin-top:4px">${highlight(h.snippet.replace(/(^|\s)#{1,3}\s/g, '$1'), q)}</div></div>`).join('')}</div>`;
       } else if (!r.answer) {
         html += '<div class="answer">Nessun risultato nei manuali caricati.</div>';
       }
@@ -940,8 +940,53 @@
     return pdfjsPromise;
   }
 
+  // Testo semplice con titoli "# ", elenchi "- " e righe di tabella "a | b".
+  function textToHtml(t) {
+    return String(t || '').split(/\n\s*\n/).map(function blockHtml(block) {
+      const h = block.match(/^(#{1,3})\s+([^\n]*)\n?([\s\S]*)$/);
+      if (h) return `<h${h[1].length + 1}>${esc(h[2])}</h${h[1].length + 1}>${h[3].trim() ? blockHtml(h[3]) : ''}`;
+      const lines = block.split('\n');
+      if (lines.every((l) => /^\s*[-*•]\s+/.test(l))) return `<ul>${lines.map((l) => `<li>${esc(l.replace(/^\s*[-*•]\s+/, ''))}</li>`).join('')}</ul>`;
+      if (lines.length > 1 && lines.every((l) => l.includes(' | '))) return `<table>${lines.map((l) => `<tr>${l.split(' | ').map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`;
+      return `<p>${lines.map(esc).join('<br>')}</p>`;
+    }).join('');
+  }
+
+  async function openTextManual(m, section) {
+    const v = document.createElement('div');
+    v.className = 'viewer';
+    v.innerHTML = `<div class="viewer-h"><span class="grow">${icon('book')} ${esc(m.title)}</span>
+      <select class="input sm" id="vSec" title="Vai alla sezione" style="max-width:40vw"></select>
+      <button class="btn sm primary" id="vClose">${icon('x')} Chiudi</button></div>
+      <div class="viewer-b"><div class="pages" id="vPages"><div class="text-page">${skeleton('lines', 8)}</div></div></div>`;
+    document.body.appendChild(v);
+    const close = () => { v.remove(); document.removeEventListener('keydown', key); };
+    const key = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', key);
+    v.querySelector('#vClose').onclick = close;
+    let pages = [];
+    try { pages = (await api(`/api/manuals/${m.id}/pages`)).pages || []; } catch (e) { toast(e.message, 'err'); }
+    const box = v.querySelector('#vPages');
+    box.innerHTML = pages.length ? pages.map((p) => `<article class="text-page" id="pg-0-${p.filePage || p.n}"><div class="text-page-n mono">sezione ${p.n} / ${pages.length}</div>${textToHtml(p.text)}</article>`).join('') : `<div class="text-page"><div class="empty">Questo manuale non contiene testo.</div></div>`;
+    // Menu "vai a": una voce per ogni titolo; le sezioni senza titoli usano l'inizio del testo.
+    const sel = v.querySelector('#vSec');
+    const opts = [];
+    box.querySelectorAll('.text-page').forEach((art) => {
+      const hs = art.querySelectorAll('h2, h3, h4');
+      if (!hs.length && art.id) opts.push({ id: art.id, label: `${art.id.split('-').pop()}. ${art.textContent.replace(/^\s*sezione [\d /]+/i, '').replace(/\s+/g, ' ').trim().slice(0, 50)}`, page: art.id });
+      hs.forEach((h, i) => { h.id = `${art.id}-h${i}`; opts.push({ id: h.id, label: `${h.tagName === 'H2' ? '' : h.tagName === 'H3' ? '\u00a0\u00a0' : '\u00a0\u00a0\u00a0\u00a0'}${h.textContent.slice(0, 60)}`, page: art.id }); });
+    });
+    sel.innerHTML = opts.map((o) => `<option value="${esc(o.id)}" data-page="${esc(o.page)}">${esc(o.label)}</option>`).join('');
+    sel.hidden = opts.length < 2;
+    const startOpt = opts.find((o) => o.page === `pg-0-${section}`);
+    if (startOpt) sel.value = startOpt.id;
+    sel.onchange = () => { const el = document.getElementById(sel.value); if (el) el.scrollIntoView({ block: 'start' }); };
+    if (section > 1) setTimeout(() => { const el = document.getElementById(`pg-0-${section}`); if (el) { el.scrollIntoView({ block: 'start' }); el.classList.add('flash'); } }, 30);
+  }
+
   function openManual(m, fileIndex = 0, filePage = 1) {
     if (!m) { toast('Manuale non trovato', 'err'); return; }
+    if (m.kind === 'text') return openTextManual(m, filePage || 1);
     const v = document.createElement('div');
     v.className = 'viewer';
     v.innerHTML = `<div class="viewer-h"><span class="grow">${icon('book')} ${esc(m.title)}</span>

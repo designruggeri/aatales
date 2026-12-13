@@ -43,7 +43,7 @@ function searchPages(manuals, query, limit = 8) {
       score *= matched / stems.length;
       const phrase = norm(query).trim();
       if (phrase.length > 6 && text.includes(phrase)) score += 3;
-      hits.push({ manualId: m.id, manualTitle: m.title, page: p.n, fileIndex: p.file || 0, filePage: p.filePage || p.n, score, text: p.text, snippet: snippet(p.text, stems) });
+      hits.push({ manualId: m.id, manualTitle: m.title, kind: m.kind === 'text' ? 'text' : 'file', page: p.n, fileIndex: p.file || 0, filePage: p.filePage || p.n, score, text: p.text, snippet: snippet(p.text, stems) });
     }
   }
   hits.sort((a, b) => b.score - a.score);

@@ -65,7 +65,7 @@
         m.el.querySelector('#pmBar').style.width = `${total ? Math.round((done / total) * 100) : 0}%`;
         m.el.querySelector('#pmText').textContent = text || `${done} di ${total}`;
       },
-      log(t) { m.el.querySelector('#pmLog').textContent = t; },
+      log(t) { const l = m.el.querySelector('#pmLog'); l.style.whiteSpace = 'pre-line'; l.textContent += (l.textContent ? '\n' : '') + t; },
       close: m.close,
     };
   }
@@ -138,7 +138,7 @@
           <li>Crea un <b>gioco</b> con nome e copertina.</li>
           <li>Aggiungi i <b>mazzi</b>: carica il retro e trascina tutte le immagini delle carte insieme.</li>
           <li>Aggiungi i <b>dadi</b>: carica un'immagine per ogni faccia (o crea un dado numerico).</li>
-          <li>Carica i <b>manuali</b> (PDF o JPG): il testo viene indicizzato per la ricerca.</li>
+          <li>Carica i <b>manuali</b> (PDF, JPG, Word .docx o testo incollato): il testo viene indicizzato per la ricerca.</li>
           <li>Imposta le <b>regole delle stanze</b> multigiocatore: mazzi condivisi o per squadra, visibilità delle pescate, permessi.</li>
         </ol></div></div>`;
     document.getElementById('ng').onclick = newGame;
@@ -519,15 +519,16 @@
     const aiOn = me.ai.enabled;
     sec.innerHTML = `
       <div class="panel"><div class="panel-h"><h2>Carica manuali e regolamenti</h2></div><div class="panel-b">
-        <div class="drop" id="manDrop"><span class="big">${icon('book')}</span><b>Trascina qui PDF o immagini (JPG, PNG)</b> oppure clicca per sceglierli<div class="small muted">Puoi caricarne tanti insieme. Il testo dei PDF viene indicizzato per la ricerca.</div></div>
+        <div class="drop" id="manDrop"><span class="big">${icon('book')}</span><b>Trascina qui PDF, immagini o documenti di testo</b> oppure clicca per sceglierli<div class="small muted">PDF, JPG, PNG, Word (.docx), OpenDocument (.odt), .txt, .md, .rtf, .html. Puoi caricarne tanti insieme. Il testo viene indicizzato per la ricerca.</div></div>
+        <div class="row" style="margin-top:10px;gap:8px"><button class="btn navy" id="pasteMan">${icon('note')} Incolla un testo</button><span class="small muted">Copia il regolamento da un sito o da un documento e incollalo: diventa un manuale consultabile e cercabile.</span></div>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="mergeImgs" checked> Unisci le immagini caricate insieme in un unico manuale (una immagine = una pagina, in ordine di nome file)</label>
         <label class="check"><input type="checkbox" id="useOcr" ${aiOn ? 'checked' : 'disabled'}> Trascrivi con l'AI il testo di immagini e PDF scansionati, così la ricerca li trova ${aiOn ? '' : '<span class="tag">richiede la chiave AI</span>'}</label>
       </div></div>
       <div class="panel"><div class="panel-h"><h2>Manuali del gioco</h2></div><div class="panel-b tight" id="manList"></div></div>`;
     const list = document.getElementById('manList');
     list.innerHTML = g.manuals.length ? g.manuals.map((m) => `<div class="list-row" data-m="${esc(m.id)}">
-      <div class="doc ${m.files[0] && m.files[0].type === 'image' ? 'img' : ''}">${icon(m.files[0] && m.files[0].type === 'image' ? 'image' : 'file')}</div>
-      <div class="grow"><b>${esc(m.title)}</b><div class="small muted">${m.files.length} file · ${m.pageCount} pagine · ${m.indexed ? '<span class="status-ok">indicizzato</span>' : '<span class="status-ko">testo non indicizzato</span>'}</div></div>
+      <div class="doc ${m.kind === 'text' ? 'txt' : m.files[0] && m.files[0].type === 'image' ? 'img' : ''}">${icon(m.kind === 'text' ? 'note' : m.files[0] && m.files[0].type === 'image' ? 'image' : 'file')}</div>
+      <div class="grow"><b>${esc(m.title)}</b><div class="small muted">${m.kind === 'text' ? `<span class="tag">testo</span> ${m.pageCount} ${m.pageCount === 1 ? 'sezione' : 'sezioni'}` : `${m.files.length} file · ${m.pageCount} pagine`} · ${m.indexed ? '<span class="status-ok">indicizzato</span>' : '<span class="status-ko">testo non indicizzato</span>'}</div></div>
       <button class="btn sm" data-act="text">Testo</button>
       <button class="btn sm" data-act="rename">Rinomina</button>
       ${m.files.length ? `<a class="btn sm" href="${esc(m.files[0].url)}" target="_blank">Apri</a>` : ''}
@@ -546,13 +547,40 @@
         const mm = modal({ title: 'Rinomina manuale', body: `<input class="input" id="mt" value="${esc(m.title)}" maxlength="150">`, footer: '<button class="btn" data-close>Annulla</button><button class="btn primary" id="mtOk">Salva</button>' });
         mm.el.querySelector('#mtOk').onclick = async () => { await api(`/api/admin/manuals/${id}`, { method: 'PUT', body: { title: mm.el.querySelector('#mt').value } }); mm.close(); router(); };
       }
-      if (b.dataset.act === 'text') textEditor(id);
+      if (b.dataset.act === 'text') (m.kind === 'text' ? textManualEditor(g, id) : textEditor(id));
     });
+    document.getElementById('pasteMan').onclick = () => textManualEditor(g, null);
     dropZone(document.getElementById('manDrop'), {
-      accept: 'application/pdf,image/*',
-      onFiles: async (files) => {
-        files = files.filter((f) => typeOf(f) === 'application/pdf' || typeOf(f).startsWith('image/')).sort(natural);
-        if (!files.length) return toast('Seleziona file PDF o immagini', 'err');
+      accept: `application/pdf,image/*,${GDTText.TEXT_EXT.map((e) => `.${e}`).join(',')}`,
+      onFiles: async (all) => {
+        all = all.slice().sort(natural);
+        const docs = all.filter((f) => GDTText.isTextDoc(f));
+        const files = all.filter((f) => !GDTText.isTextDoc(f) && (typeOf(f) === 'application/pdf' || typeOf(f).startsWith('image/')));
+        if (!files.length && !docs.length) return toast('Seleziona PDF, immagini o documenti di testo (.docx, .odt, .txt, .md)', 'err');
+        if (docs.length) {
+          const pm = progressModal('Importazione documenti di testo');
+          let okN = 0;
+          for (let i = 0; i < docs.length; i++) {
+            const f = docs[i];
+            pm.set(i, docs.length, `Leggo ${f.name}`);
+            try {
+              const pages = GDTText.splitText(await GDTText.fileToText(f));
+              if (!pages.length) { pm.log(`${f.name}: nessun testo trovato`); continue; }
+              await api('/api/admin/manuals', { method: 'POST', body: { gameId: g.id, title: nameOf(f), kind: 'text', source: f.name, files: [], pages: pages.map((t, j) => ({ n: j + 1, file: 0, filePage: j + 1, text: t })) } });
+              okN++;
+            } catch (err) { pm.log(`${f.name}: ${err.message}`); }
+          }
+          pm.set(docs.length, docs.length, okN ? `${okN} di ${docs.length} documenti importati` : 'Nessun documento importato');
+          if (okN < docs.length) {
+            // Lascia leggere gli errori prima di chiudere.
+            await new Promise((r) => setTimeout(r, okN ? 2500 : 4000));
+          }
+          pm.close();
+          if (okN) toast(`${okN} ${okN === 1 ? 'manuale di testo importato' : 'manuali di testo importati'}`, 'ok');
+          else toast('Nessun documento importato: controlla il formato del file', 'err', 6000);
+          if (!files.length) return router();
+        }
+        if (!files.length) return;
         const merge = document.getElementById('mergeImgs').checked;
         const useOcr = document.getElementById('useOcr').checked;
         const pdfs = files.filter((f) => typeOf(f) === 'application/pdf');
@@ -598,6 +626,49 @@
         router();
       },
     });
+  }
+
+  // Manuale di testo: un unico campo con tutto il testo, diviso in sezioni al salvataggio.
+  async function textManualEditor(g, id) {
+    const m = id ? await api(`/api/admin/manuals/${id}`) : { title: '', pages: [] };
+    const full = m.pages.map((p) => p.text).join('\n\n');
+    const md = modal({
+      title: id ? `Modifica testo — ${m.title}` : 'Nuovo manuale da testo',
+      wide: true,
+      body: `<div class="field"><label class="f" for="tmTitle">Titolo</label><input class="input" id="tmTitle" maxlength="150" value="${esc(m.title)}" placeholder="Es. Regolamento completo"></div>
+        <div class="field"><label class="f" for="tmText">Testo del manuale</label><textarea class="input mono-text" id="tmText" rows="16" placeholder="Incolla qui il testo del regolamento…">${esc(full)}</textarea>
+        <div class="small muted" style="margin-top:4px">Lascia una riga vuota tra i paragrafi. Per creare un titolo di sezione inizia la riga con <code>#</code> (es. <code># Preparazione</code>, <code>## Turno di gioco</code>). <span id="tmCount" class="mono"></span></div></div>
+        <div class="field"><label class="f">Oppure importa da un file</label><input type="file" id="tmFile" accept="${GDTText.TEXT_EXT.map((e) => `.${e}`).join(',')}"></div>`,
+      footer: '<button class="btn" data-close>Annulla</button><button class="btn primary" id="tmOk">Salva manuale</button>',
+    });
+    const ta = md.el.querySelector('#tmText');
+    const title = md.el.querySelector('#tmTitle');
+    const count = () => {
+      const n = GDTText.splitText(ta.value).length;
+      md.el.querySelector('#tmCount').textContent = ta.value.trim() ? `· ${ta.value.length.toLocaleString('it-IT')} caratteri, ${n} ${n === 1 ? 'sezione' : 'sezioni'}` : '';
+    };
+    ta.addEventListener('input', count);
+    count();
+    md.el.querySelector('#tmFile').onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try {
+        ta.value = await GDTText.fileToText(f);
+        if (!title.value.trim()) title.value = nameOf(f);
+        count();
+      } catch (err) { toast(err.message, 'err', 6000); }
+    };
+    (id ? ta : title).focus();
+    md.el.querySelector('#tmOk').onclick = async () => {
+      const pages = GDTText.splitText(ta.value);
+      if (!pages.length) return toast('Il testo è vuoto', 'err');
+      const body = { title: title.value.trim() || 'Regolamento', kind: 'text', pages: pages.map((t, j) => ({ n: j + 1, file: 0, filePage: j + 1, text: t })) };
+      if (id) await api(`/api/admin/manuals/${id}`, { method: 'PUT', body });
+      else await api('/api/admin/manuals', { method: 'POST', body: Object.assign(body, { gameId: g.id, files: [] }) });
+      md.close();
+      toast(id ? 'Testo aggiornato' : 'Manuale creato', 'ok');
+      router();
+    };
   }
 
   async function textEditor(id) {
