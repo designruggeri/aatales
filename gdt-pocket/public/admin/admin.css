@@ -72,3 +72,16 @@ textarea.mono-text { font-family: var(--mono); font-size: .85rem; line-height: 1
 .seg-choice input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
 .seg-choice .shape { display: inline-block; border: 2px solid currentColor; border-radius: 3px; }
 .seg-choice .shape.v { width: 14px; height: 20px; } .seg-choice .shape.h { width: 20px; height: 14px; }
+
+/* Componenti necessari per giocare */
+.mat-head, .mat-row { display: grid; grid-template-columns: 90px minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: .5rem; align-items: center; }
+.mat-head { margin: 1rem 0 .35rem; text-transform: uppercase; letter-spacing: .08em; font-size: .7rem; }
+.mat-list { display: flex; flex-direction: column; gap: .4rem; }
+.mat-row .ctl { display: flex; gap: .2rem; }
+.mat-row .ctl [data-m] .ico { transform: rotate(90deg); }
+@media (max-width: 700px) {
+  .mat-head { display: none; }
+  .mat-row { grid-template-columns: 70px 1fr; padding: .5rem; border: 1px solid var(--line); border-radius: var(--radius); }
+  .mat-row [data-f="note"] { grid-column: 1 / -1; }
+  .mat-row .ctl { grid-column: 1 / -1; justify-content: flex-end; }
+}

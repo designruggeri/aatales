@@ -232,7 +232,7 @@
   async function gameScreen(c, id, section, sub) {
     let g;
     try { g = await api(`/api/admin/games/${id}`); } catch (e) { c.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-    const tabs = [['details', 'Dettagli'], ['decks', `Mazzi (${g.decks.length})`], ['dice', `Dadi (${g.dice.length})`], ['manuals', `Manuali (${g.manuals.length})`], ['rules', 'Regole stanze'], ['rooms', `Stanze (${g.rooms.length})`]];
+    const tabs = [['details', 'Dettagli'], ['materials', `Componenti (${(g.materials || []).length})`], ['decks', `Mazzi (${g.decks.length})`], ['dice', `Dadi (${g.dice.length})`], ['manuals', `Manuali (${g.manuals.length})`], ['rules', 'Regole stanze'], ['rooms', `Stanze (${g.rooms.length})`]];
     c.innerHTML = `
       <section class="game-head">
         <div class="thumb" style="${g.cover ? `background-image:url('${esc(g.cover)}')` : `background:${esc(g.color || colorFor(g.name))}`}"></div>
@@ -243,6 +243,7 @@
       <div id="sec"></div>`;
     const sec = document.getElementById('sec');
     if (section === 'details') return detailsSection(sec, g);
+    if (section === 'materials') return materialsSection(sec, g);
     if (section === 'decks') return sub ? deckEditor(sec, g, sub) : decksSection(sec, g);
     if (section === 'dice') return sub ? diceEditor(sec, g, sub) : diceSection(sec, g);
     if (section === 'manuals') return manualsSection(sec, g);
@@ -310,6 +311,89 @@
       const ng = await api(`/api/admin/games/${g.id}/duplicate`, { method: 'POST' });
       toast('Gioco duplicato', 'ok');
       location.hash = `#/game/${ng.id}`;
+    };
+  }
+
+  // ---------- Componenti necessari per giocare ----------
+  // Materiale fisico che serve oltre a quello digitalizzato (pedine, plancia, matite…).
+  function materialsSection(sec, g) {
+    const items = JSON.parse(JSON.stringify(g.materials || []));
+    sec.innerHTML = `<div class="panel"><div class="panel-h"><h2>Componenti necessari per giocare</h2><span class="tag" id="matCount"></span><span class="spacer"></span><button class="btn primary" id="matSave">${icon('check')} Salva elenco</button></div>
+      <div class="panel-b">
+        <p class="muted" style="margin-top:0">Elenca tutto quello che serve sul tavolo oltre a carte e dadi già presenti nell'app: pedine, plancia, segnalini, matite, fogli… L'elenco compare ai giocatori quando avviano il gioco e resta consultabile nella sezione <b>Regole</b>.</p>
+        <div class="field"><label class="f" for="matNote">Nota introduttiva (facoltativa)</label><input class="input" id="matNote" maxlength="600" value="${esc(g.materialsNote || '')}" placeholder="Es. Prima di iniziare prepara sul tavolo:"></div>
+        <label class="check"><input type="checkbox" id="matShow" ${g.showMaterials !== false ? 'checked' : ''}> Mostra l'elenco quando si avvia il gioco</label>
+        <div class="mat-head small muted"><span>Quantità</span><span>Componente</span><span>Dettaglio (facoltativo)</span><span></span></div>
+        <div id="matList" class="mat-list"></div>
+        <div class="row" style="margin-top:10px;gap:8px">
+          <button class="btn" id="matAdd">${icon('plus')} Aggiungi voce</button>
+          <button class="btn" id="matPaste">${icon('note')} Incolla un elenco</button>
+        </div>
+      </div></div>`;
+    const mark = () => { dirty = true; };
+    const listEl = document.getElementById('matList');
+    const render = (focusLast) => {
+      document.getElementById('matCount').textContent = `${items.length} ${items.length === 1 ? 'voce' : 'voci'}`;
+      document.querySelector('.mat-head').hidden = !items.length;
+      listEl.innerHTML = items.length ? items.map((m, i) => `<div class="mat-row" data-i="${i}">
+          <input class="input sm" data-f="qty" value="${esc(m.qty || '')}" maxlength="30" placeholder="es. 4" aria-label="Quantità">
+          <input class="input sm" data-f="text" value="${esc(m.text)}" maxlength="200" placeholder="Es. Pedine colorate" aria-label="Componente">
+          <input class="input sm" data-f="note" value="${esc(m.note || '')}" maxlength="300" placeholder="Es. una per giocatore" aria-label="Dettaglio">
+          <div class="ctl"><button class="btn sm icon" data-m="-1" aria-label="Sposta su" title="Sposta su">${icon('chevronLeft')}</button><button class="btn sm icon" data-m="1" aria-label="Sposta giù" title="Sposta giù">${icon('chevronRight')}</button><button class="btn sm icon danger" data-del aria-label="Elimina" title="Elimina">${icon('trash')}</button></div>
+        </div>`).join('') : `<div class="empty"><span class="big">${icon('box')}</span>Nessun componente. Aggiungi le voci una alla volta o incolla un elenco.</div>`;
+      if (focusLast) { const r = listEl.querySelector('.mat-row:last-child [data-f="text"]'); if (r) r.focus(); }
+    };
+    render();
+    listEl.addEventListener('input', (e) => {
+      const r = e.target.closest('[data-i]');
+      if (r && e.target.dataset.f) { items[r.dataset.i][e.target.dataset.f] = e.target.value; mark(); }
+    });
+    // Invio in una riga aggiunge subito la voce successiva.
+    listEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target.dataset.f) { e.preventDefault(); items.push({ qty: '', text: '', note: '' }); mark(); render(true); }
+    });
+    listEl.addEventListener('click', (e) => {
+      const r = e.target.closest('[data-i]');
+      if (!r) return;
+      const i = Number(r.dataset.i);
+      if (e.target.closest('[data-del]')) { items.splice(i, 1); mark(); render(); return; }
+      const mv = e.target.closest('[data-m]');
+      if (mv) { const j = i + Number(mv.dataset.m); if (j >= 0 && j < items.length) { [items[i], items[j]] = [items[j], items[i]]; mark(); render(); } }
+    });
+    ['matNote', 'matShow'].forEach((x) => document.getElementById(x).addEventListener('input', mark));
+    document.getElementById('matAdd').onclick = () => { items.push({ qty: '', text: '', note: '' }); mark(); render(true); };
+    document.getElementById('matPaste').onclick = () => {
+      const m = modal({
+        title: 'Incolla un elenco',
+        body: `<p class="small muted" style="margin-top:0">Una voce per riga. Se la riga inizia con un numero diventa la quantità (es. <code>4 pedine</code>, <code>2x plancia</code>). Puoi aggiungere un dettaglio dopo un trattino o tra parentesi (es. <code>4 pedine - una per giocatore</code>).</p>
+          <textarea class="input" id="matText" rows="10" placeholder="1 plancia di gioco&#10;4 pedine - una per giocatore&#10;20 segnalini oro&#10;Matite e fogli per i punti"></textarea>`,
+        footer: '<button class="btn" data-close>Annulla</button><button class="btn primary" id="matOk">Aggiungi</button>',
+      });
+      m.el.querySelector('#matOk').onclick = () => {
+        const lines = m.el.querySelector('#matText').value.split('\n').map((l) => l.replace(/^\s*(?:[-*•·]|\d+[.)])\s+/, '').trim()).filter(Boolean);
+        for (const l of lines) {
+          let qty = '';
+          let text = l;
+          let note = '';
+          const q = text.match(/^(\d+(?:[.,]\d+)?)\s*(?:[x×]\s*)?(\D.*)$/i);
+          if (q) { qty = q[1]; text = q[2]; }
+          const n = text.match(/^(.*?)\s+[-–—:]\s+(.+)$/) || text.match(/^(.*?)\s*\((.+)\)\s*$/);
+          if (n) { text = n[1]; note = n[2]; }
+          items.push({ qty, text: text.trim(), note: note.trim() });
+        }
+        m.close();
+        if (lines.length) { mark(); render(); toast(`${lines.length} ${lines.length === 1 ? 'voce aggiunta' : 'voci aggiunte'}: ricordati di salvare`, 'ok'); }
+      };
+      m.el.querySelector('#matText').focus();
+    };
+    document.getElementById('matSave').onclick = async () => {
+      try {
+        const clean = items.map((m) => ({ qty: (m.qty || '').trim(), text: (m.text || '').trim(), note: (m.note || '').trim() })).filter((m) => m.text);
+        await api(`/api/admin/games/${g.id}`, { method: 'PUT', body: { materials: clean, materialsNote: document.getElementById('matNote').value, showMaterials: document.getElementById('matShow').checked } });
+        dirty = false;
+        toast('Elenco salvato', 'ok');
+        router();
+      } catch (e) { toast(e.message, 'err'); }
     };
   }
 

@@ -158,6 +158,9 @@ function gameSummary(g) {
 function gameFull(g) {
   return Object.assign(gameSummary(g), {
     roomRules: engine.defaultRules(g, gameDecks(g.id), gameDice(g.id)),
+    materials: g.materials || [],
+    materialsNote: g.materialsNote || '',
+    showMaterials: g.showMaterials !== false,
     decks: gameDecks(g.id),
     dice: gameDice(g.id),
     manuals: gameManuals(g.id).map(publicManual),
@@ -240,6 +243,14 @@ function cleanGame(b, g = {}) {
   for (const k of ['name', 'publisher', 'duration', 'age']) if (k in b) out[k] = str(b[k], k === 'name' ? 80 : 80);
   if ('description' in b) out.description = str(b.description, 2000);
   if ('cover' in b) out.cover = url(b.cover);
+  // Componenti necessari per giocare (materiale fisico non digitalizzato)
+  if ('materials' in b) {
+    out.materials = (Array.isArray(b.materials) ? b.materials : []).slice(0, 200).map((m) => ({
+      qty: str(m && m.qty, 30), text: str(m && m.text, 200), note: str(m && m.note, 300),
+    })).filter((m) => m.text);
+  }
+  if ('materialsNote' in b) out.materialsNote = str(b.materialsNote, 600);
+  if ('showMaterials' in b) out.showMaterials = b.showMaterials !== false;
   if ('color' in b) out.color = /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '';
   for (const k of ['minPlayers', 'maxPlayers', 'year', 'order']) if (k in b) out[k] = num(b[k]);
   if ('roomRules' in b && b.roomRules && typeof b.roomRules === 'object') {

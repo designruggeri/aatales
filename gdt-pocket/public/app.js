@@ -798,15 +798,56 @@
       };
     }
 
+    // ---- Componenti necessari per giocare ----
+    // Elenco del materiale fisico (dal CMS): compare all'avvio e resta tra le Regole.
+    const materials = game.materials || [];
+    const matKey = `gdt.mat.${tableId}`;
+    const matId = (m, i) => `${i}:${m.text}`;
+    const matChecked = () => { try { return new Set(JSON.parse(store.get(matKey) || '[]')); } catch { return new Set(); } };
+    function showMaterials(startup) {
+      if (!materials.length) return;
+      const checked = matChecked();
+      const m = modal({
+        title: 'Componenti necessari per giocare',
+        body: `${game.materialsNote ? `<p class="mat-note">${esc(game.materialsNote)}</p>` : `<p class="mat-note">Oltre a quello che trovi nell'app, per giocare a <b>${esc(game.name)}</b> ti serve:</p>`}
+          <ul class="mat-check">${materials.map((x, i) => `<li><label><input type="checkbox" data-mat="${esc(matId(x, i))}" ${checked.has(matId(x, i)) ? 'checked' : ''}><span class="box">${icon('check')}</span>
+            ${x.qty ? `<span class="qty">${esc(x.qty)}</span>` : ''}<span class="txt"><b>${esc(x.text)}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}</span></label></li>`).join('')}</ul>
+          <div class="mat-progress"><div class="bar"><i></i></div><span></span></div>`,
+        footer: `${startup ? `<label class="check small" style="margin-right:auto"><input type="checkbox" id="matHide"> Non mostrare più all'avvio di questa partita</label>` : '<button class="btn ghost sm" id="matReset" style="margin-right:auto">Togli tutte le spunte</button>'}<button class="btn primary" data-close>${startup ? `${icon('check')} Pronti, si gioca!` : 'Chiudi'}</button>`,
+        onClose: () => { const h = m.el.querySelector('#matHide'); if (h && h.checked) store.set(`gdt.mat.hide.${tableId}`, '1'); renderManuals(); },
+      });
+      m.el.classList.add('materials-modal');
+      const upd = () => {
+        const boxes = [...m.el.querySelectorAll('[data-mat]')];
+        const n = boxes.filter((b) => b.checked).length;
+        m.el.querySelector('.mat-progress i').style.width = `${Math.round((n / boxes.length) * 100)}%`;
+        m.el.querySelector('.mat-progress span').textContent = n === boxes.length ? 'Tutto pronto!' : `${n} di ${boxes.length} pronti`;
+        m.el.querySelector('.mat-progress').classList.toggle('done', n === boxes.length);
+        store.set(matKey, JSON.stringify(boxes.filter((b) => b.checked).map((b) => b.dataset.mat)));
+      };
+      m.el.addEventListener('change', (e) => { if (e.target.dataset.mat !== undefined) upd(); });
+      const rs = m.el.querySelector('#matReset');
+      if (rs) rs.onclick = () => { m.el.querySelectorAll('[data-mat]').forEach((b) => { b.checked = false; }); upd(); };
+      upd();
+    }
+
     // ---- Manuali e ricerca ----
     function renderManuals() {
       $('aiBadge').innerHTML = meta.ai && meta.ai.enabled ? `<span class="tag green">${icon('sparkles')} AI + ricerca online</span>` : `<span class="tag" title="Configura ANTHROPIC_API_KEY sul server per attivare le risposte AI">${icon('search')} Ricerca per parole chiave</span>`;
-      $('manuals').innerHTML = game.manuals.length ? `<div class="manual-list">${game.manuals.map((m) => `<div class="manual" data-manual="${esc(m.id)}">
+      const matDone = matChecked().size;
+      const matEntry = materials.length ? `<div class="manual materials-entry" data-materials>
+        <div class="ic mat">${icon('checklist')}</div>
+        <div class="grow"><b>Componenti necessari per giocare</b><div class="muted small mono">${materials.length} ${materials.length === 1 ? 'voce' : 'voci'}${matDone ? ` · ${Math.min(matDone, materials.length)} pronti` : ''}</div></div></div>` : '';
+      $('manuals').innerHTML = game.manuals.length || materials.length ? `<div class="manual-list">${matEntry}${game.manuals.map((m) => `<div class="manual" data-manual="${esc(m.id)}">
         <div class="ic ${m.kind === 'text' ? 'txt' : m.files[0] && m.files[0].type === 'image' ? 'img' : ''}">${icon(m.kind === 'text' ? 'note' : m.files[0] && m.files[0].type === 'image' ? 'image' : 'file')}</div>
         <div class="grow"><b>${esc(m.title)}</b><div class="muted small mono">${m.kind === 'text' ? `testo · ${m.pageCount} ${m.pageCount === 1 ? 'sezione' : 'sezioni'}` : `${m.pageCount || m.files.length} pagine`} ${m.indexed ? '' : '· <span title="Testo non indicizzato: la ricerca non lo trova">non indicizzato</span>'}</div></div></div>`).join('')}</div>`
         : `<div class="empty"><span class="big">${icon('book')}</span>Nessun manuale caricato per questo gioco.</div>`;
     }
-    $('manuals').addEventListener('click', (e) => { const m = e.target.closest('[data-manual]'); if (m) openManual(manualsById[m.dataset.manual], 0, 1); });
+    $('manuals').addEventListener('click', (e) => {
+      if (e.target.closest('[data-materials]')) { showMaterials(false); return; }
+      const m = e.target.closest('[data-manual]');
+      if (m) openManual(manualsById[m.dataset.manual], 0, 1);
+    });
     $('askForm').onsubmit = async (e) => {
       e.preventDefault();
       const q = $('askInput').value.trim();
@@ -927,12 +968,15 @@
       actingAs: () => actingAs,
       setActingAs: (v) => { actingAs = v; renderTurn(); },
       bottom: $bottom,
+      materials: () => materials.length,
+      showMaterials: () => showMaterials(false),
     });
     $('stageBack').onclick = () => stage.backToStage();
 
     // Stato iniziale e aggiornamenti in tempo reale
     if (!st) st = await api(`/api/tables/${tableId}${tq}`);
     apply(st);
+    if (materials.length && game.showMaterials !== false && !store.get(`gdt.mat.hide.${tableId}`)) showMaterials(true);
     let es = null;
     let closed = false;
     function connect() {
