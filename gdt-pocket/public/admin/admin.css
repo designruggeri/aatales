@@ -50,3 +50,25 @@ textarea.mono-text { font-family: var(--mono); font-size: .85rem; line-height: 1
   .cms { grid-template-columns: 1fr; }
   .cms-nav { position: static; }
 }
+
+/* Rotazione e orientamento delle immagini */
+.item img { object-fit: contain; }
+.cards-grid.r-landscape img { aspect-ratio: 7 / 5; }
+.cards-grid.r-square img { aspect-ratio: 1 / 1; }
+.back-prev { width: 120px; height: 168px; background-size: contain !important; background-repeat: no-repeat; background-position: center; }
+.back-prev.r-landscape { width: 168px; height: 120px; }
+.back-prev.r-square { width: 140px; height: 140px; }
+.rot-group { display: inline-flex; gap: .25rem; }
+.rot-group .btn { padding: .3rem .45rem; }
+.rotating { position: relative; pointer-events: none; }
+.rotating::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent) 0 0 / 200% 100%; animation: rotShimmer 1s linear infinite; }
+.prev.rotating::after { border-radius: 8px; }
+@keyframes rotShimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.seg-choice { display: flex; gap: .5rem; flex-wrap: wrap; }
+.seg-choice label { cursor: pointer; }
+.seg-choice input { position: absolute; opacity: 0; pointer-events: none; }
+.seg-choice label > span { display: flex; align-items: center; gap: .5rem; padding: .55rem .9rem; border: 2px solid var(--line); border-radius: var(--radius); font-weight: 600; background: var(--surface); }
+.seg-choice input:checked + span { border-color: var(--pink); background: var(--pink); color: #1F1B33; }
+.seg-choice input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+.seg-choice .shape { display: inline-block; border: 2px solid currentColor; border-radius: 3px; }
+.seg-choice .shape.v { width: 14px; height: 20px; } .seg-choice .shape.h { width: 20px; height: 14px; }

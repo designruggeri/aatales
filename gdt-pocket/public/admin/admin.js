@@ -25,6 +25,42 @@
   }
 
   // Caricamento di molti file con avanzamento (3 alla volta).
+  // ---------- Rotazione delle immagini ----------
+  // L'immagine viene davvero girata e ricaricata: resta orientata ovunque (app, lightbox, cronologia).
+  function loadImage(src) {
+    return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Immagine non leggibile')); i.src = src; });
+  }
+  async function imageSize(src) {
+    const i = await loadImage(src);
+    return { w: i.naturalWidth, h: i.naturalHeight };
+  }
+  async function rotateImage(src, deg) {
+    const img = await loadImage(src);
+    const w = img.naturalWidth || 1000;
+    const h = img.naturalHeight || 1000;
+    const quarter = ((deg % 360) + 360) % 360;
+    const swap = quarter === 90 || quarter === 270;
+    const c = document.createElement('canvas');
+    c.width = swap ? h : w;
+    c.height = swap ? w : h;
+    const ctx = c.getContext('2d');
+    ctx.translate(c.width / 2, c.height / 2);
+    ctx.rotate((quarter * Math.PI) / 180);
+    ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    const ext = (src.split('?')[0].split('.').pop() || '').toLowerCase();
+    let type = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'webp' ? 'image/webp' : 'image/png';
+    let blob = await new Promise((r) => c.toBlob(r, type, 0.92));
+    if (!blob || (type === 'image/webp' && blob.type !== 'image/webp')) { type = 'image/png'; blob = await new Promise((r) => c.toBlob(r, type)); }
+    if (!blob) throw new Error('Rotazione non riuscita');
+    return upload(blob);
+  }
+  // Gira un'immagine mostrando lo stato sull'elemento che la contiene.
+  async function rotateWithFeedback(holder, src, deg) {
+    if (holder) holder.classList.add('rotating');
+    try { return await rotateImage(src, deg); } catch (e) { toast(e.message, 'err'); return null; } finally { if (holder) holder.classList.remove('rotating'); }
+  }
+  const rotBtns = (attr = 'data-rot') => `<button type="button" class="btn" ${attr}="-90" title="Ruota a sinistra" aria-label="Ruota a sinistra">${icon('rotateCcw')}</button><button type="button" class="btn" ${attr}="90" title="Ruota a destra" aria-label="Ruota a destra">${icon('rotateCw')}</button>`;
+
   async function uploadMany(files, onProgress) {
     const out = new Array(files.length);
     let done = 0;
@@ -220,7 +256,7 @@
       <form id="gf">
         <div class="cover-edit field">
           <div><div class="prev" id="coverPrev" style="${cover ? `background-image:url('${esc(cover)}')` : ''}">${cover ? '' : 'Nessuna copertina'}</div>
-            <div class="row" style="margin-top:6px"><button type="button" class="btn sm" id="coverBtn">${icon('upload')} Carica copertina</button>${cover ? '<button type="button" class="btn sm danger" id="coverDel">Rimuovi</button>' : ''}</div></div>
+            <div class="row" style="margin-top:6px"><button type="button" class="btn sm" id="coverBtn">${icon('upload')} Carica copertina</button><span class="rot-group" id="coverRot" ${cover ? '' : 'hidden'}>${rotBtns()}</span>${cover ? '<button type="button" class="btn sm danger" id="coverDel">Rimuovi</button>' : ''}</div></div>
           <div class="grow" style="min-width:260px">
             <div class="field"><label class="f">Nome</label><input class="input" name="name" value="${esc(g.name)}" maxlength="80" required></div>
             <div class="field"><label class="f">Descrizione</label><textarea class="input" name="description" rows="4" maxlength="2000">${esc(g.description || '')}</textarea></div>
@@ -247,8 +283,15 @@
     document.getElementById('coverBtn').onclick = () => coverInput.click();
     coverInput.onchange = async () => {
       if (!coverInput.files[0]) return;
-      try { cover = await upload(coverInput.files[0]); document.getElementById('coverPrev').style.backgroundImage = `url('${cover}')`; document.getElementById('coverPrev').textContent = ''; dirty = true; toast('Copertina caricata: ricordati di salvare', 'ok'); } catch (e) { toast(e.message, 'err'); }
+      try { cover = await upload(coverInput.files[0]); document.getElementById('coverPrev').style.backgroundImage = `url('${cover}')`; document.getElementById('coverPrev').textContent = ''; document.getElementById('coverRot').hidden = false; dirty = true; toast('Copertina caricata: ricordati di salvare', 'ok'); } catch (e) { toast(e.message, 'err'); }
     };
+    document.getElementById('coverRot').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-rot]');
+      if (!b || !cover) return;
+      const prev = document.getElementById('coverPrev');
+      const u = await rotateWithFeedback(prev, cover, Number(b.dataset.rot));
+      if (u) { cover = u; prev.style.backgroundImage = `url('${cover}')`; dirty = true; }
+    });
     const cd = document.getElementById('coverDel');
     if (cd) cd.onclick = () => { cover = ''; document.getElementById('coverPrev').style.backgroundImage = ''; dirty = true; };
     f.onsubmit = async (e) => {
@@ -291,8 +334,8 @@
       <div class="row" style="margin-bottom:10px"><a href="#/game/${esc(g.id)}/decks">${icon('chevronLeft')} Tutti i mazzi</a></div>
       <div class="panel"><div class="panel-h"><h2>Mazzo</h2><span class="spacer"></span><button class="btn danger sm" id="delDeck">${icon('trash')} Elimina mazzo</button><button class="btn primary" id="saveDeck">${icon('check')} Salva mazzo</button></div>
         <div class="panel-b"><div class="cover-edit">
-          <div><label class="f">Retro delle carte</label><div class="prev" id="backPrev" style="width:120px;height:168px;${d.back ? `background-image:url('${esc(d.back)}')` : ''}">${d.back ? '' : 'Nessun retro<br>(verrà usato quello predefinito)'}</div>
-            <div class="row" style="margin-top:6px"><button class="btn sm" id="backBtn">${icon('upload')} Carica retro</button></div></div>
+          <div><label class="f">Retro delle carte</label><div class="prev back-prev" id="backPrev" style="${d.back ? `background-image:url('${esc(d.back)}')` : ''}">${d.back ? '' : 'Nessun retro<br>(verrà usato quello predefinito)'}</div>
+            <div class="row" style="margin-top:6px"><button class="btn sm" id="backBtn">${icon('upload')} Carica retro</button><span class="rot-group" id="backRot" ${d.back ? '' : 'hidden'}>${rotBtns()}</span></div></div>
           <div class="grow" style="min-width:240px">
             <div class="field"><label class="f">Nome del mazzo</label><input class="input" id="dName" value="${esc(d.name)}" maxlength="80"></div>
             <div class="field"><label class="f">Descrizione (facoltativa)</label><input class="input" id="dDesc" value="${esc(d.description || '')}" maxlength="500"></div>
@@ -301,10 +344,10 @@
               <option value="landscape" ${d.ratio === 'landscape' ? 'selected' : ''}>Orizzontale</option>
               <option value="square" ${d.ratio === 'square' ? 'selected' : ''}>Quadrato</option></select></div>
           </div></div></div></div>
-      <div class="panel"><div class="panel-h"><h2>Carte</h2><span class="tag" id="cardCount"></span><span class="spacer"></span><button class="btn sm" id="sortCards">Ordina per nome</button><button class="btn sm danger" id="clearCards">Svuota</button></div>
+      <div class="panel"><div class="panel-h"><h2>Carte</h2><span class="tag" id="cardCount"></span><span class="spacer"></span><button class="btn sm" id="orientCards">${icon('orient')} Orienta le carte</button><button class="btn sm" id="sortCards">Ordina per nome</button><button class="btn sm danger" id="clearCards">Svuota</button></div>
         <div class="panel-b">
           <div class="drop" id="cardDrop"><span class="big">${icon('upload')}</span><b>Trascina qui le immagini delle carte</b> oppure clicca per sceglierle<div class="small muted">Puoi selezionarne tante insieme (JPG, PNG, WEBP). Il nome del file diventa il nome della carta; un file chiamato <code>nome x3.jpg</code> crea 3 copie.</div></div>
-          <div class="items" id="cards" style="margin-top:14px"></div>
+          <div class="items cards-grid" id="cards" style="margin-top:14px"></div>
         </div></div>`;
     const mark = () => { dirty = true; };
     ['dName', 'dDesc', 'dRatio'].forEach((x) => document.getElementById(x).addEventListener('input', mark));
@@ -314,9 +357,17 @@
         <img src="${esc(c.image)}" alt="" loading="lazy" data-zoom>
         <input class="input sm" data-f="name" value="${esc(c.name)}" title="Nome della carta">
         <div class="row nowrap" style="gap:4px"><span class="small muted">Copie</span><input class="input sm" type="number" min="1" max="50" data-f="copies" value="${esc(c.copies || 1)}"></div>
-        <div class="ctl"><button class="btn" data-m="-1" title="Sposta indietro" aria-label="Sposta indietro">${icon('chevronLeft')}</button><button class="btn" data-replace title="Sostituisci immagine" aria-label="Sostituisci immagine">${icon('image')}</button><button class="btn danger" data-del title="Elimina" aria-label="Elimina">${icon('trash')}</button><button class="btn" data-m="1" title="Sposta avanti" aria-label="Sposta avanti">${icon('chevronRight')}</button></div>
+        <div class="ctl"><button class="btn" data-m="-1" title="Sposta indietro" aria-label="Sposta indietro">${icon('chevronLeft')}</button>${rotBtns()}<button class="btn" data-m="1" title="Sposta avanti" aria-label="Sposta avanti">${icon('chevronRight')}</button></div>
+        <div class="ctl"><button class="btn" data-replace title="Sostituisci immagine" aria-label="Sostituisci immagine">${icon('image')}</button><button class="btn danger" data-del title="Elimina" aria-label="Elimina">${icon('trash')}</button></div>
       </div>`).join('') || '<div class="muted small">Nessuna carta ancora.</div>';
     };
+    // Le anteprime seguono il formato scelto, così si vede subito se una carta è girata male.
+    const applyRatio = () => {
+      const r = document.getElementById('dRatio').value;
+      ['portrait', 'landscape', 'square'].forEach((x) => { document.getElementById('cards').classList.toggle(`r-${x}`, x === r); document.getElementById('backPrev').classList.toggle(`r-${x}`, x === r); });
+    };
+    document.getElementById('dRatio').addEventListener('change', applyRatio);
+    applyRatio();
     renderCards();
     const cardsEl = document.getElementById('cards');
     cardsEl.addEventListener('input', (e) => {
@@ -332,6 +383,12 @@
       const i = Number(it.dataset.i);
       if (e.target.closest('[data-zoom]')) return lightbox(d.cards.map((c) => ({ src: c.image, caption: c.name })), i);
       if (e.target.closest('[data-del]')) { d.cards.splice(i, 1); mark(); renderCards(); return; }
+      const rot = e.target.closest('[data-rot]');
+      if (rot) {
+        const u = await rotateWithFeedback(it, d.cards[i].image, Number(rot.dataset.rot));
+        if (u) { d.cards[i].image = u; mark(); renderCards(); }
+        return;
+      }
       const mv = e.target.closest('[data-m]');
       if (mv) { const j = i + Number(mv.dataset.m); if (j >= 0 && j < d.cards.length) { [d.cards[i], d.cards[j]] = [d.cards[j], d.cards[i]]; mark(); renderCards(); } return; }
       if (e.target.closest('[data-replace]')) {
@@ -364,7 +421,60 @@
     const backInput = document.createElement('input'); backInput.type = 'file'; backInput.accept = 'image/*'; backInput.hidden = true; sec.appendChild(backInput);
     document.getElementById('backBtn').onclick = () => backInput.click();
     backInput.onchange = async () => {
-      try { d.back = await upload(backInput.files[0]); const p = document.getElementById('backPrev'); p.style.backgroundImage = `url('${d.back}')`; p.textContent = ''; mark(); } catch (e) { toast(e.message, 'err'); }
+      try { d.back = await upload(backInput.files[0]); const p = document.getElementById('backPrev'); p.style.backgroundImage = `url('${d.back}')`; p.textContent = ''; document.getElementById('backRot').hidden = false; mark(); } catch (e) { toast(e.message, 'err'); }
+    };
+    document.getElementById('backRot').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-rot]');
+      if (!b || !d.back) return;
+      const p = document.getElementById('backPrev');
+      const u = await rotateWithFeedback(p, d.back, Number(b.dataset.rot));
+      if (u) { d.back = u; p.style.backgroundImage = `url('${u}')`; mark(); }
+    });
+    // Orienta tutto il mazzo: gira solo le immagini con l'orientamento sbagliato.
+    document.getElementById('orientCards').onclick = () => {
+      const cur = document.getElementById('dRatio').value === 'landscape' ? 'landscape' : 'portrait';
+      const m = modal({
+        title: 'Orienta le carte',
+        body: `<p class="muted" style="margin-top:0">Le immagini con l'orientamento sbagliato vengono girate di 90°; quelle già giuste (e quelle quadrate) restano come sono. Per girare una sola carta usa i pulsanti ${icon('rotateCcw')} ${icon('rotateCw')} sotto la carta.</p>
+          <div class="field"><label class="f">Come devono stare le carte</label>
+            <div class="seg-choice">
+              <label><input type="radio" name="or" value="portrait" ${cur === 'portrait' ? 'checked' : ''}><span><span class="shape v"></span>Verticali</span></label>
+              <label><input type="radio" name="or" value="landscape" ${cur === 'landscape' ? 'checked' : ''}><span><span class="shape h"></span>Orizzontali</span></label>
+            </div></div>
+          <div class="field"><label class="f">Senso di rotazione</label>
+            <div class="seg-choice">
+              <label><input type="radio" name="dir" value="90" checked><span>${icon('rotateCw')} Orario</span></label>
+              <label><input type="radio" name="dir" value="-90"><span>${icon('rotateCcw')} Antiorario</span></label>
+            </div></div>
+          <label class="check"><input type="checkbox" id="orBack" ${d.back ? 'checked' : 'disabled'}> Anche il retro</label>
+          <label class="check"><input type="checkbox" id="orRatio" checked> Imposta anche il formato del mazzo</label>`,
+        footer: '<button class="btn" data-close>Annulla</button><button class="btn primary" id="orGo">Orienta</button>',
+      });
+      m.el.querySelector('#orGo').onclick = async () => {
+        const want = m.el.querySelector('[name=or]:checked').value;
+        const deg = Number(m.el.querySelector('[name=dir]:checked').value);
+        const withBack = m.el.querySelector('#orBack').checked;
+        const setRatio = m.el.querySelector('#orRatio').checked;
+        m.close();
+        const wrong = (sz) => (want === 'portrait' ? sz.w > sz.h * 1.02 : sz.h > sz.w * 1.02);
+        const urls = [...new Set(d.cards.map((c) => c.image).concat(withBack && d.back ? [d.back] : []))];
+        const pm = progressModal('Orientamento delle carte');
+        const done = {};
+        let turned = 0;
+        for (let i = 0; i < urls.length; i++) {
+          pm.set(i, urls.length, `Controllo ${i + 1} di ${urls.length}`);
+          try {
+            if (wrong(await imageSize(urls[i]))) { done[urls[i]] = await rotateImage(urls[i], deg); turned++; }
+          } catch (err) { pm.log(err.message); }
+        }
+        pm.close();
+        d.cards.forEach((c) => { if (done[c.image]) c.image = done[c.image]; });
+        if (withBack && done[d.back]) { d.back = done[d.back]; document.getElementById('backPrev').style.backgroundImage = `url('${d.back}')`; }
+        if (setRatio) { document.getElementById('dRatio').value = want; applyRatio(); }
+        if (turned || setRatio) mark();
+        renderCards();
+        toast(turned ? `${turned} ${turned === 1 ? 'immagine girata' : 'immagini girate'}: ricordati di salvare` : 'Tutte le immagini erano già orientate bene', turned ? 'ok' : '', 5000);
+      };
     };
     document.getElementById('sortCards').onclick = () => { d.cards.sort((a, b) => a.name.localeCompare(b.name, 'it', { numeric: true })); mark(); renderCards(); };
     document.getElementById('clearCards').onclick = async () => { if (await confirmBox('Togliere tutte le carte dal mazzo?', 'Svuota')) { d.cards = []; mark(); renderCards(); } };
@@ -429,17 +539,24 @@
       document.getElementById('faces').innerHTML = d.faces.map((f, i) => `<div class="item face" data-i="${i}">
         ${f.image ? `<img src="${esc(f.image)}" alt="">` : `<div class="face-ph">${esc(f.label)}</div>`}
         <input class="input sm" data-f="label" value="${esc(f.label)}" title="Etichetta mostrata dopo il lancio">
-        <div class="ctl"><button class="btn" data-m="-1" aria-label="Sposta indietro">${icon('chevronLeft')}</button><button class="btn" data-replace title="Immagine" aria-label="Immagine">${icon('image')}</button><button class="btn danger" data-del aria-label="Elimina">${icon('trash')}</button><button class="btn" data-m="1" aria-label="Sposta avanti">${icon('chevronRight')}</button></div>
+        <div class="ctl"><button class="btn" data-m="-1" aria-label="Sposta indietro">${icon('chevronLeft')}</button>${f.image ? rotBtns() : ''}<button class="btn" data-m="1" aria-label="Sposta avanti">${icon('chevronRight')}</button></div>
+        <div class="ctl"><button class="btn" data-replace title="Immagine" aria-label="Immagine">${icon('image')}</button><button class="btn danger" data-del aria-label="Elimina">${icon('trash')}</button></div>
       </div>`).join('') || '<div class="muted small">Nessuna faccia ancora.</div>';
     };
     render();
     const facesEl = document.getElementById('faces');
     facesEl.addEventListener('input', (e) => { const it = e.target.closest('[data-i]'); if (it && e.target.dataset.f) { d.faces[it.dataset.i].label = e.target.value; mark(); } });
-    facesEl.addEventListener('click', (e) => {
+    facesEl.addEventListener('click', async (e) => {
       const it = e.target.closest('[data-i]');
       if (!it) return;
       const i = Number(it.dataset.i);
       if (e.target.closest('[data-del]')) { d.faces.splice(i, 1); mark(); render(); return; }
+      const rot = e.target.closest('[data-rot]');
+      if (rot && d.faces[i].image) {
+        const u = await rotateWithFeedback(it, d.faces[i].image, Number(rot.dataset.rot));
+        if (u) { d.faces[i].image = u; mark(); render(); }
+        return;
+      }
       const mv = e.target.closest('[data-m]');
       if (mv) { const j = i + Number(mv.dataset.m); if (j >= 0 && j < d.faces.length) { [d.faces[i], d.faces[j]] = [d.faces[j], d.faces[i]]; mark(); render(); } return; }
       if (e.target.closest('[data-replace]')) {
