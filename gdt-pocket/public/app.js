@@ -208,6 +208,7 @@
     let histQuery = '';
     let actingAs = '';
     const rolling = new Set();
+    let stage = null;
     const isRoom = () => st && st.type === 'room';
     const me = () => (st && st.me) || { isHost: true };
     const tq = token ? `?token=${encodeURIComponent(token)}` : '';
@@ -237,6 +238,7 @@
       <div class="layout">
         <div id="main">
           <div data-tab="table">
+            <button class="btn primary stage-back" id="stageBack" hidden>${icon('compass')} Torna all'inquadratura del tavolo</button>
             <div class="panel" id="decksPanel"><div class="panel-h"><h2>Mazzi di carte</h2></div><div class="panel-b tight" id="decks"></div></div>
             <div class="panel" id="dicePanel"><div class="panel-h"><h2>Dadi</h2><span class="spacer"></span><button class="btn sm navy" id="rollAll">${icon('dice')} Lancia tutti</button></div><div id="dice"></div></div>
           </div>
@@ -327,6 +329,7 @@
       $bottom.innerHTML = list.map((x) => `<button data-t="${x.id}" class="${x.id === tab ? 'active' : ''}"><span class="i">${icon(x.icon)}</span>${x.label}${x.badge ? `<span class="badge">${x.badge}</span>` : ''}</button>`).join('');
       document.querySelectorAll('#main > [data-tab]').forEach((el) => { el.hidden = el.dataset.tab !== tab; });
       $('side').hidden = tab === 'history';
+      if (stage) stage.sync();
     }
     function setTab(t) {
       tab = t;
@@ -447,15 +450,18 @@
       const d = deckDefs[deckId];
       return d && d.back ? `<img class="card-img" src="${esc(d.back)}" alt="Retro" ${extra}>` : `<div class="card-img card-back-default" ${extra}></div>`;
     }
-    function renderDecks() {
+    function visibleDeckKeys() {
       const keys = Object.keys(st.decks).filter((k) => deckDefs[st.decks[k].deckId]);
       const visible = keys.filter((k) => !isRoom() || me().isHost || st.decks[k].usable || st.decks[k].drawn.length || st.decks[k].scope === 'team');
-      $('decksPanel').hidden = !visible.length && !game.decks.length;
-      if (!visible.length) { $('decks').innerHTML = `<div class="empty"><span class="big">${icon('cards')}</span>Nessun mazzo per questo gioco.</div>`; return; }
-      visible.sort((a, b) => {
+      return visible.sort((a, b) => {
         const A = st.decks[a]; const B = st.decks[b];
         return (B.owner === me().teamId) - (A.owner === me().teamId) || game.decks.findIndex((d) => d.id === A.deckId) - game.decks.findIndex((d) => d.id === B.deckId);
       });
+    }
+    function renderDecks() {
+      const visible = visibleDeckKeys();
+      $('decksPanel').hidden = !visible.length && !game.decks.length;
+      if (!visible.length) { $('decks').innerHTML = `<div class="empty"><span class="big">${icon('cards')}</span>Nessun mazzo per questo gioco.</div>`; return; }
       $('decks').innerHTML = visible.map((k) => {
         const s = st.decks[k];
         const d = deckDefs[s.deckId];
@@ -894,6 +900,7 @@
     }
 
     function renderAll(newIds) {
+      if (stage) stage.render();
       renderHead();
       renderTabs();
       renderTurn();
@@ -905,6 +912,23 @@
     }
 
     renderManuals();
+
+    // Inquadratura a tutto schermo per smartphone (vedi stage.js)
+    stage = window.GDTStage({
+      game, cards, deckDefs, diceDefs,
+      st: () => st,
+      act, isRoom, me,
+      tab: () => tab,
+      setTab,
+      deckKeys: visibleDeckKeys,
+      usableDice,
+      canRoll: () => !isRoom() || me().isHost || st.rules.playersCanRoll,
+      showInvite, createRoom, newLocalGame,
+      actingAs: () => actingAs,
+      setActingAs: (v) => { actingAs = v; renderTurn(); },
+      bottom: $bottom,
+    });
+    $('stageBack').onclick = () => stage.backToStage();
 
     // Stato iniziale e aggiornamenti in tempo reale
     if (!st) st = await api(`/api/tables/${tableId}${tq}`);
@@ -922,7 +946,7 @@
     connect();
     const onVis = () => { if (!document.hidden && es && es.readyState === EventSource.CLOSED) connect(); };
     document.addEventListener('visibilitychange', onVis);
-    cleanup = () => { closed = true; if (es) es.close(); document.removeEventListener('visibilitychange', onVis); document.title = meta.appTitle || 'GDT Pocket'; };
+    cleanup = () => { closed = true; if (stage) stage.destroy(); if (es) es.close(); document.removeEventListener('visibilitychange', onVis); document.title = meta.appTitle || 'GDT Pocket'; };
   }
 
   // ---------- Visualizzatore manuali (PDF con pdf.js, immagini) ----------
