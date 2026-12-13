@@ -423,10 +423,9 @@
           <div class="grow" style="min-width:240px">
             <div class="field"><label class="f">Nome del mazzo</label><input class="input" id="dName" value="${esc(d.name)}" maxlength="80"></div>
             <div class="field"><label class="f">Descrizione (facoltativa)</label><input class="input" id="dDesc" value="${esc(d.description || '')}" maxlength="500"></div>
-            <div class="field"><label class="f">Formato delle carte</label><select class="input" id="dRatio" style="max-width:220px">
-              <option value="portrait" ${d.ratio !== 'landscape' && d.ratio !== 'square' ? 'selected' : ''}>Verticale</option>
-              <option value="landscape" ${d.ratio === 'landscape' ? 'selected' : ''}>Orizzontale</option>
-              <option value="square" ${d.ratio === 'square' ? 'selected' : ''}>Quadrato</option></select></div>
+            <div class="field"><label class="f">Formato delle carte</label><input type="hidden" id="dRatio" value="${esc(d.ratio || 'portrait')}">
+              <div class="ratio-info" id="ratioInfo"></div>
+              <div class="small muted">Calcolato dalle immagini dei fronti: nell'app le carte hanno la stessa forma delle tue grafiche e si vedono sempre intere.</div></div>
           </div></div></div></div>
       <div class="panel"><div class="panel-h"><h2>Carte</h2><span class="tag" id="cardCount"></span><span class="spacer"></span><button class="btn sm" id="orientCards">${icon('orient')} Orienta le carte</button><button class="btn sm" id="sortCards">Ordina per nome</button><button class="btn sm danger" id="clearCards">Svuota</button></div>
         <div class="panel-b">
@@ -435,7 +434,7 @@
         </div></div>`;
     const mark = () => { dirty = true; };
     ['dName', 'dDesc', 'dRatio'].forEach((x) => document.getElementById(x).addEventListener('input', mark));
-    const renderCards = () => {
+    let renderCards = () => {
       document.getElementById('cardCount').textContent = `${d.cards.length} diverse · ${d.cards.reduce((s, c) => s + (Number(c.copies) || 1), 0)} totali`;
       document.getElementById('cards').innerHTML = d.cards.map((c, i) => `<div class="item" data-i="${i}">
         <img src="${esc(c.image)}" alt="" loading="lazy" data-zoom>
@@ -446,12 +445,43 @@
       </div>`).join('') || '<div class="muted small">Nessuna carta ancora.</div>';
     };
     // Le anteprime seguono il formato scelto, così si vede subito se una carta è girata male.
+    // Il formato del mazzo si ricava dalle immagini dei fronti (valore mediano).
+    let measured = d.ar || null;
+    const ratioName = (ar) => (ar > 1.05 ? 'landscape' : ar < 0.95 ? 'portrait' : 'square');
     const applyRatio = () => {
-      const r = document.getElementById('dRatio').value;
-      ['portrait', 'landscape', 'square'].forEach((x) => { document.getElementById('cards').classList.toggle(`r-${x}`, x === r); document.getElementById('backPrev').classList.toggle(`r-${x}`, x === r); });
+      const r = measured ? ratioName(measured) : document.getElementById('dRatio').value;
+      document.getElementById('dRatio').value = r;
+      const cardsEl2 = document.getElementById('cards');
+      cardsEl2.style.setProperty('--ar', measured || (r === 'landscape' ? 7 / 5 : r === 'square' ? 1 : 5 / 7));
+      ['portrait', 'landscape', 'square'].forEach((x) => { cardsEl2.classList.toggle(`r-${x}`, x === r); document.getElementById('backPrev').classList.toggle(`r-${x}`, x === r); });
+      const info = document.getElementById('ratioInfo');
+      if (!d.cards.length) { info.innerHTML = '<span class="muted">Carica le carte per calcolarlo</span>'; return; }
+      if (!measured) { info.innerHTML = `${skeleton('line')}`; return; }
+      const label = { portrait: 'Verticale', landscape: 'Orizzontale', square: 'Quadrato' }[r];
+      info.innerHTML = `<span class="shape ${r}" style="aspect-ratio:${measured}"></span><b>${label}</b><span class="mono small muted">${measured >= 1 ? `${measured.toFixed(2)} : 1` : `1 : ${(1 / measured).toFixed(2)}`}</span>${mixed ? `<span class="tag yellow" title="Alcune carte hanno proporzioni diverse: nell'app si vedranno comunque intere">${icon('alert')} proporzioni diverse</span>` : ''}`;
     };
-    document.getElementById('dRatio').addEventListener('change', applyRatio);
+    let mixed = false;
+    let measureRun = 0;
+    const sizeCache = {};
+    async function measureDeck() {
+      const run = ++measureRun;
+      const urls = [...new Set(d.cards.map((c) => c.image))];
+      if (!urls.length) { measured = null; mixed = false; applyRatio(); return null; }
+      const ars = [];
+      for (const u of urls) {
+        try { if (!sizeCache[u]) sizeCache[u] = await imageSize(u); ars.push(sizeCache[u].w / sizeCache[u].h); } catch { /* immagine non leggibile */ }
+      }
+      if (run !== measureRun) return measured;
+      ars.sort((a, b) => a - b);
+      measured = ars.length ? ars[Math.floor(ars.length / 2)] : null;
+      mixed = ars.length > 1 && ars[ars.length - 1] / ars[0] > 1.06;
+      applyRatio();
+      return measured;
+    }
     applyRatio();
+    measureDeck();
+    const renderCards0 = renderCards;
+    renderCards = () => { renderCards0(); measureDeck(); };
     renderCards();
     const cardsEl = document.getElementById('cards');
     cardsEl.addEventListener('input', (e) => {
@@ -531,14 +561,13 @@
               <label><input type="radio" name="dir" value="-90"><span>${icon('rotateCcw')} Antiorario</span></label>
             </div></div>
           <label class="check"><input type="checkbox" id="orBack" ${d.back ? 'checked' : 'disabled'}> Anche il retro</label>
-          <label class="check"><input type="checkbox" id="orRatio" checked> Imposta anche il formato del mazzo</label>`,
+`,
         footer: '<button class="btn" data-close>Annulla</button><button class="btn primary" id="orGo">Orienta</button>',
       });
       m.el.querySelector('#orGo').onclick = async () => {
         const want = m.el.querySelector('[name=or]:checked').value;
         const deg = Number(m.el.querySelector('[name=dir]:checked').value);
         const withBack = m.el.querySelector('#orBack').checked;
-        const setRatio = m.el.querySelector('#orRatio').checked;
         m.close();
         const wrong = (sz) => (want === 'portrait' ? sz.w > sz.h * 1.02 : sz.h > sz.w * 1.02);
         const urls = [...new Set(d.cards.map((c) => c.image).concat(withBack && d.back ? [d.back] : []))];
@@ -554,8 +583,7 @@
         pm.close();
         d.cards.forEach((c) => { if (done[c.image]) c.image = done[c.image]; });
         if (withBack && done[d.back]) { d.back = done[d.back]; document.getElementById('backPrev').style.backgroundImage = `url('${d.back}')`; }
-        if (setRatio) { document.getElementById('dRatio').value = want; applyRatio(); }
-        if (turned || setRatio) mark();
+        if (turned) mark();
         renderCards();
         toast(turned ? `${turned} ${turned === 1 ? 'immagine girata' : 'immagini girate'}: ricordati di salvare` : 'Tutte le immagini erano già orientate bene', turned ? 'ok' : '', 5000);
       };
@@ -564,7 +592,8 @@
     document.getElementById('clearCards').onclick = async () => { if (await confirmBox('Togliere tutte le carte dal mazzo?', 'Svuota')) { d.cards = []; mark(); renderCards(); } };
     document.getElementById('saveDeck').onclick = async () => {
       try {
-        await api(`/api/admin/decks/${d.id}`, { method: 'PUT', body: { name: document.getElementById('dName').value, description: document.getElementById('dDesc').value, ratio: document.getElementById('dRatio').value, back: d.back || '', cards: d.cards } });
+        await measureDeck();
+        await api(`/api/admin/decks/${d.id}`, { method: 'PUT', body: { name: document.getElementById('dName').value, description: document.getElementById('dDesc').value, ratio: document.getElementById('dRatio').value, ar: measured, back: d.back || '', cards: d.cards } });
         dirty = false;
         toast('Mazzo salvato', 'ok');
         router();

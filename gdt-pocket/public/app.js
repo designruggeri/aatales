@@ -198,6 +198,15 @@
     const deckDefs = {};
     for (const d of game.decks) { deckDefs[d.id] = d; for (const c of d.cards) cards[c.id] = Object.assign({ deckId: d.id }, c); }
     const diceDefs = Object.fromEntries(game.dice.map((d) => [d.id, d]));
+    // Forma delle carte: quella delle grafiche dei fronti. Se il mazzo non è stato
+    // risalvato dal CMS dopo l'aggiornamento, la misuriamo qui su alcune carte.
+    const deckAr = (deckId) => { const d = deckDefs[deckId]; return (d && d.ar) || (d && d.ratio === 'landscape' ? 7 / 5 : d && d.ratio === 'square' ? 1 : 5 / 7); };
+    const measureDecks = () => Promise.all(game.decks.filter((d) => !d.ar && d.cards.length).map(async (d) => {
+      const urls = [...new Set(d.cards.map((c) => c.image))].slice(0, 7);
+      const ars = (await Promise.all(urls.map((u) => new Promise((res) => { const im = new Image(); im.onload = () => res(im.naturalWidth / im.naturalHeight); im.onerror = () => res(null); im.src = u; })))).filter(Boolean).sort((a, b) => a - b);
+      if (ars.length) deckDefs[d.id].ar = ars[Math.floor(ars.length / 2)];
+      return ars.length;
+    }));
     const manualsById = Object.fromEntries(game.manuals.map((m) => [m.id, m]));
 
     let st = initial || null;
@@ -472,7 +481,7 @@
         if (isRoom() && s.scope === 'host') tags.push(`<span class="tag yellow">${icon('crown')} Solo master</span>`);
         if (isRoom() && s.visibility === 'owner') tags.push(`<span class="tag orange">${icon('eyeOff')} Pescate private</span>`);
         if (!can) tags.push(`<span class="tag red">${icon('ban')} Non puoi usarlo</span>`);
-        return `<div class="deck ratio-${esc(d.ratio || 'portrait')}" data-deck="${esc(k)}">
+        return `<div class="deck ratio-${esc(d.ratio || 'portrait')}" style="--ar:${deckAr(s.deckId)}" data-deck="${esc(k)}">
           <div class="deck-top">
             <div class="pile ${s.drawCount > 1 ? 'stacked' : ''}">
               ${s.drawCount ? backImg(s.deckId, can ? 'data-a="draw1" title="Pesca una carta"' : '') : '<div class="card-img empty-slot"></div>'}
@@ -962,6 +971,7 @@
       tab: () => tab,
       setTab,
       deckKeys: visibleDeckKeys,
+      deckAr,
       usableDice,
       canRoll: () => !isRoom() || me().isHost || st.rules.playersCanRoll,
       showInvite, createRoom, newLocalGame,
@@ -976,6 +986,7 @@
     // Stato iniziale e aggiornamenti in tempo reale
     if (!st) st = await api(`/api/tables/${tableId}${tq}`);
     apply(st);
+    measureDecks().then((n) => { if (n.some(Boolean) && !closed) { renderDecks(); renderHistory(); stage.render(); } });
     if (materials.length && game.showMaterials !== false && !store.get(`gdt.mat.hide.${tableId}`)) showMaterials(true);
     let es = null;
     let closed = false;

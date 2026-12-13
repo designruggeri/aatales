@@ -26,6 +26,7 @@
     const spotOf = {}; // tool -> indice della "posizione" della vista
     const focus = {}; // mazzo -> uid della carta in primo piano
     const carouselIdx = {}; // carosello -> indice visibile
+    const rot = {}; // carta -> rotazione in gradi (solo su questo dispositivo)
     let busy = false;
     let dirty = false;
     let revealing = null;
@@ -99,7 +100,7 @@
           : s.drawCount ? '<span>Tocca il mazzo per pescare</span>'
             : `<span>Il mazzo è finito</span>`;
       return `<div class="st-area">
-          <div class="st-stack ${f ? 'has-focus' : ''}">
+          <div class="st-stack ${f ? 'has-focus' : ''}" ${f ? `data-rk="u:${esc(f.uid)}"` : ''}>
             ${s.drawCount
     ? `<div class="st-pile ${s.drawCount > 1 ? 'many' : ''} ${s.drawCount > 6 ? 'lots' : ''}" ${can ? 'data-st="draw"' : ''} role="button" aria-label="Pesca una carta">${back(s.deckId)}<span class="st-cnt">${s.drawCount}</span></div>`
     : `<div class="st-slot">${icon('cards')}<span>Mazzo vuoto</span>${can && s.discard.length ? `<button class="btn sm primary" data-st="reshuffle">${icon('recycle')} Rimescola gli scarti</button>` : ''}</div>`}
@@ -107,7 +108,7 @@
           </div>
         </div>
         <div class="st-hint">${hint}</div>
-        <div class="st-cardacts">${f && can ? `<button class="btn sm" data-st="keep">${icon('chevronLeft')} Tieni in mano</button><button class="btn sm" data-st="toTop">${icon('toTop')} Rimetti</button><button class="btn sm icon" data-st="zoom" aria-label="Ingrandisci">${icon('search')}</button>` : ''}</div>`;
+        <div class="st-cardacts">${f && can ? `<button class="btn sm" data-st="keep">${icon('chevronLeft')} Tieni in mano</button><button class="btn sm" data-st="toTop">${icon('toTop')} Rimetti</button><button class="btn sm icon" data-st="rotate" aria-label="Ruota la carta" title="Ruota la carta">${icon('rotateCw')}</button><button class="btn sm icon" data-st="zoom" aria-label="Ingrandisci">${icon('search')}</button>` : f ? `<button class="btn sm icon" data-st="rotate" aria-label="Ruota la carta">${icon('rotateCw')}</button>` : ''}</div>`;
     }
     function carousel(name, items, emptyHtml) {
       if (!items.length) return `<div class="st-area"><div class="st-slot">${emptyHtml}</div></div>`;
@@ -115,16 +116,16 @@
     }
     function deckDiscard(t) {
       const list = t.s.discard.slice().reverse();
-      return `${carousel(`disc:${t.key}`, list.map((id, i) => `<div class="st-snapitem"><div class="st-card" data-st="zoomDisc" data-i="${i}">${face(id)}</div></div>`), `${icon('trash')}<span>Nessuna carta scartata</span>`)}
+      return `${carousel(`disc:${t.key}`, list.map((id, i) => `<div class="st-snapitem"><div class="st-card" data-st="zoomDisc" data-i="${i}" data-rk="c:${esc(id)}">${face(id)}</div></div>`), `${icon('trash')}<span>Nessuna carta scartata</span>`)}
         <div class="st-hint" data-snaphint="disc:${esc(t.key)}">${list.length ? '' : '<span>Le carte scartate finiscono qui</span>'}</div>
-        <div class="st-cardacts">${t.s.usable && list.length ? `<button class="btn sm" data-st="reshuffle">${icon('recycle')} Rimescola nel mazzo</button>` : ''}</div>`;
+        <div class="st-cardacts">${list.length ? `<button class="btn sm icon" data-st="rotateShown" data-snapname="disc:${esc(t.key)}" aria-label="Ruota la carta" title="Ruota la carta">${icon('rotateCw')}</button>` : ''}${t.s.usable && list.length ? `<button class="btn sm" data-st="reshuffle">${icon('recycle')} Rimescola nel mazzo</button>` : ''}</div>`;
     }
     function deckHand(t) {
       const list = t.s.drawn.slice().reverse();
-      return `${carousel(`hand:${t.key}`, list.map((c) => `<div class="st-snapitem"><div class="st-card ${c.hidden ? 'hidden' : ''}" ${c.hidden ? '' : `data-st="focusCard" data-uid="${esc(c.uid)}"`}>${c.hidden ? back(t.s.deckId) : face(c.cardId)}</div>
+      return `${carousel(`hand:${t.key}`, list.map((c) => `<div class="st-snapitem"><div class="st-card ${c.hidden ? 'hidden' : ''}" data-rk="u:${esc(c.uid)}" ${c.hidden ? '' : `data-st="focusCard" data-uid="${esc(c.uid)}"`}>${c.hidden ? back(t.s.deckId) : face(c.cardId)}</div>
           <div class="st-by">${esc(c.by)} · ${fmtTime(c.at).slice(0, 5)}${focus[t.key] === c.uid ? ` · <b>in primo piano</b>` : ''}</div></div>`), `${icon('cards')}<span>Nessuna carta pescata</span>`)}
         <div class="st-hint" data-snaphint="hand:${esc(t.key)}">${list.length ? '' : '<span>Le carte che tieni in mano restano qui</span>'}</div>
-        <div class="st-cardacts">${t.s.usable && list.some((c) => !c.hidden) ? `<button class="btn sm" data-st="discardShown">${icon('trash')} Scarta questa</button><button class="btn sm" data-st="discardAll">${icon('trash')} Scarta tutte</button>` : ''}</div>`;
+        <div class="st-cardacts">${list.length ? `<button class="btn sm icon" data-st="rotateShown" data-snapname="hand:${esc(t.key)}" aria-label="Ruota la carta" title="Ruota la carta">${icon('rotateCw')}</button>` : ''}${t.s.usable && list.some((c) => !c.hidden) ? `<button class="btn sm" data-st="discardShown">${icon('trash')} Scarta questa</button><button class="btn sm" data-st="discardAll">${icon('trash')} Scarta tutte</button>` : ''}</div>`;
     }
     function dieMain(t) {
       const d = t.die;
@@ -226,7 +227,7 @@
       }
       const spots = spotsFor(t);
       const idx = spotIndex(t);
-      const ratio = t.kind === 'deck' ? (RATIO[t.deck.ratio] || RATIO.portrait) : 1;
+      const ratio = t.kind === 'deck' ? (ctx.deckAr ? ctx.deckAr(t.s.deckId) : RATIO[t.deck.ratio] || RATIO.portrait) : 1;
       const content = { hand: deckHand, main: t.kind === 'deck' ? deckMain : t.kind === 'die' ? dieMain : allDice, discard: deckDiscard, rolls: dieRolls };
       const chips = list.length > 1 ? `<div class="st-tools" role="tablist">${list.map((x) => `<button class="st-chip ${x.id === t.id ? 'on' : ''}" data-tool="${esc(x.id)}">
           ${x.kind === 'deck' ? `<span class="st-chipthumb r-${esc(x.deck.ratio || 'portrait')}">${back(x.s.deckId)}</span>` : `<span class="st-chipic">${icon('dice')}</span>`}
@@ -246,6 +247,43 @@
         if (on && (on.offsetLeft < tl.scrollLeft || on.offsetLeft + on.offsetWidth > tl.scrollLeft + tl.clientWidth)) tl.scrollLeft = on.offsetLeft - 16;
       }
       el.querySelectorAll('[data-snap]').forEach(setupCarousel);
+      layoutRotations();
+    }
+
+    // ---------- Rotazione delle carte ----------
+    // Una carta girata di 90° occupa lo spazio "di traverso": il riquadro diventa orizzontale
+    // (o verticale) e l'immagine, ruotata, lo riempie restando intera.
+    function layoutRot(box) {
+      const deg = rot[box.dataset.rk] || 0;
+      const img = box.classList.contains('st-stack') ? box.querySelector('.st-focus .st-img') : box.querySelector('.st-img');
+      if (!img) return;
+      const side = Math.abs(deg / 90) % 2 === 1;
+      box.classList.toggle('turned', side);
+      if (!side) {
+        box.style.width = ''; box.style.height = ''; box.style.aspectRatio = '';
+        img.style.width = ''; img.style.height = '';
+        img.style.transform = deg ? `translate(-50%, -50%) rotate(${deg}deg)` : '';
+        return;
+      }
+      const ar = parseFloat(getComputedStyle(box).getPropertyValue('--ar')) || 5 / 7;
+      const area = box.parentElement;
+      const stack = box.classList.contains('st-stack');
+      const aw = area.clientWidth * (stack ? 0.86 : 0.84);
+      const ah = area.clientHeight * (stack ? 0.94 : 1) - (stack ? 0 : 36);
+      // Riquadro girato: larghezza W, altezza H = W * ar
+      const W = Math.min(aw, ah / ar);
+      const H = W * ar;
+      box.style.width = `${W}px`; box.style.height = `${H}px`; box.style.aspectRatio = 'auto';
+      img.style.width = `${H}px`; img.style.height = `${W}px`;
+      img.style.transform = `translate(-50%, -50%) rotate(${deg}deg)`;
+    }
+    function layoutRotations() { el.querySelectorAll('[data-rk]').forEach(layoutRot); }
+    function rotate(key) {
+      if (!key) return;
+      rot[key] = (rot[key] || 0) + 90;
+      // La stessa carta può comparire in primo piano e tra quelle in mano: si girano insieme.
+      el.querySelectorAll(`[data-rk="${CSS.escape(key)}"]`).forEach(layoutRot);
+      if (navigator.vibrate) navigator.vibrate(8);
     }
 
     function setupCarousel(sc) {
@@ -519,6 +557,14 @@
       if (a === 'discardFocus') return discardFocus(t);
       if (a === 'keep') return keepFocus(t);
       if (a === 'toTop') return topFocus(t);
+      if (a === 'rotate') { const f = focusCard(t); if (f) rotate(`u:${f.uid}`); return; }
+      if (a === 'rotateShown') {
+        const sc = el.querySelector(`[data-snap="${CSS.escape(b.dataset.snapname)}"]`);
+        const card = sc && sc.children[carouselIdx[b.dataset.snapname] || 0];
+        const box = card && card.querySelector('[data-rk]');
+        if (box) rotate(box.dataset.rk);
+        return;
+      }
       if (a === 'zoom') { const f = focusCard(t); if (f) lightbox([{ src: cards[f.cardId].image, caption: cards[f.cardId].name }]); return; }
       if (a === 'zoomDisc') {
         const list2 = t.s.discard.slice().reverse();
@@ -574,7 +620,7 @@
     function backToStage() { listView = false; store.set('gdt.listView', null); sync(); }
     const onMq = () => sync();
     mq.addEventListener('change', onMq);
-    const onResize = () => { if (active && !busy) el.style.setProperty('--bn', `${ctx.bottom.offsetHeight || 60}px`); };
+    const onResize = () => { if (active && !busy) { el.style.setProperty('--bn', `${ctx.bottom.offsetHeight || 60}px`); layoutRotations(); } };
     window.addEventListener('resize', onResize);
 
     return {

@@ -599,6 +599,8 @@ crud('decks', 'd_', (b, d) => {
   if ('back' in b) out.back = url(b.back);
   if ('cards' in b) out.cards = cleanCards(b.cards, d.cards || []);
   if ('ratio' in b) out.ratio = ['portrait', 'landscape', 'square'].includes(b.ratio) ? b.ratio : 'portrait';
+  // Proporzione larghezza/altezza misurata sulle immagini dei fronti (le carte prendono questa forma).
+  if ('ar' in b) { const ar = Number(b.ar); out.ar = ar > 0.2 && ar < 5 ? Math.round(ar * 10000) / 10000 : null; }
   return out;
 });
 crud('dice', 'x_', (b, d) => {

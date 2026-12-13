@@ -53,8 +53,7 @@ textarea.mono-text { font-family: var(--mono); font-size: .85rem; line-height: 1
 
 /* Rotazione e orientamento delle immagini */
 .item img { object-fit: contain; }
-.cards-grid.r-landscape img { aspect-ratio: 7 / 5; }
-.cards-grid.r-square img { aspect-ratio: 1 / 1; }
+.cards-grid img { aspect-ratio: var(--ar, 5 / 7); }
 .back-prev { width: 120px; height: 168px; background-size: contain !important; background-repeat: no-repeat; background-position: center; }
 .back-prev.r-landscape { width: 168px; height: 120px; }
 .back-prev.r-square { width: 140px; height: 140px; }
@@ -85,3 +84,7 @@ textarea.mono-text { font-family: var(--mono); font-size: .85rem; line-height: 1
   .mat-row [data-f="note"] { grid-column: 1 / -1; }
   .mat-row .ctl { grid-column: 1 / -1; justify-content: flex-end; }
 }
+
+.ratio-info { display: flex; align-items: center; gap: .6rem; min-height: 2.4rem; flex-wrap: wrap; }
+.ratio-info .shape { display: inline-block; height: 28px; border: 2px solid var(--ink); border-radius: 4px; background: var(--pink); }
+.ratio-info .skel-line { width: 10em; }

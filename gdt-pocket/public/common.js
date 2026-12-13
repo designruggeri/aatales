@@ -74,22 +74,37 @@
   function lightbox(items, index = 0) {
     if (!items.length) return;
     let i = index;
+    let deg = 0;
     const lb = document.createElement('div');
     lb.className = 'lightbox';
+    // Rotazione di 90° in 90°: di traverso l'immagine usa altezza e larghezza scambiate dello schermo.
+    const turn = () => {
+      const img = lb.querySelector('img');
+      if (!img) return;
+      const side = Math.abs(deg / 90) % 2 === 1;
+      img.classList.toggle('side', side);
+      img.style.transform = deg ? `rotate(${deg}deg)` : '';
+    };
     const draw = () => {
       const it = items[i];
-      lb.innerHTML = `<img src="${esc(it.src)}" alt="">${it.caption ? `<div class="cap">${esc(it.caption)}</div>` : ''}
-        ${items.length > 1 ? `<div class="nav"><button class="btn" data-p>${icon('chevronLeft')} Prec.</button><span style="color:#fff;align-self:center">${i + 1} / ${items.length}</span><button class="btn" data-n>Succ. ${icon('chevronRight')}</button></div>` : ''}`;
+      deg = 0;
+      lb.innerHTML = `<div class="lb-stage"><img src="${esc(it.src)}" alt=""></div>${it.caption ? `<div class="cap">${esc(it.caption)}</div>` : ''}
+        <div class="nav">${items.length > 1 ? `<button class="btn" data-p aria-label="Precedente">${icon('chevronLeft')}</button><span style="color:#fff;align-self:center">${i + 1} / ${items.length}</span><button class="btn" data-n aria-label="Successiva">${icon('chevronRight')}</button>` : ''}
+          <button class="btn" data-rl aria-label="Ruota a sinistra" title="Ruota a sinistra">${icon('rotateCcw')}</button><button class="btn" data-rr aria-label="Ruota a destra" title="Ruota a destra">${icon('rotateCw')}</button><button class="btn" data-x aria-label="Chiudi">${icon('x')}</button></div>`;
     };
     const close = () => { lb.remove(); document.removeEventListener('keydown', key); };
     const key = (e) => {
       if (e.key === 'Escape') close();
       if (e.key === 'ArrowRight') { i = (i + 1) % items.length; draw(); }
       if (e.key === 'ArrowLeft') { i = (i - 1 + items.length) % items.length; draw(); }
+      if (e.key === 'r' || e.key === 'R') { deg += e.key === 'r' ? 90 : -90; turn(); }
     };
     lb.addEventListener('click', (e) => {
       if (e.target.closest('[data-n]')) { i = (i + 1) % items.length; draw(); return; }
       if (e.target.closest('[data-p]')) { i = (i - 1 + items.length) % items.length; draw(); return; }
+      if (e.target.closest('[data-rr]')) { deg += 90; turn(); return; }
+      if (e.target.closest('[data-rl]')) { deg -= 90; turn(); return; }
+      if (e.target.closest('img')) return;
       close();
     });
     document.addEventListener('keydown', key);
