@@ -1,0 +1,26 @@
+# Configurazione Render (Blueprint) per GDT Pocket.
+# L'app vive nella cartella gdt-pocket/; il resto del repository non viene usato.
+services:
+  - type: web
+    name: gdt-pocket
+    runtime: node
+    rootDir: gdt-pocket
+    region: frankfurt
+    plan: starter            # serve un piano a pagamento per il disco permanente
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/meta
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: GDT_DATA_DIR
+        value: /var/data
+      - key: GDT_ADMIN_PASSWORD
+        sync: false          # Render la chiede alla creazione: è la password del CMS
+      - key: ANTHROPIC_API_KEY
+        sync: false          # facoltativa: attiva la ricerca AI nei manuali
+    disk:
+      name: gdt-data
+      mountPath: /var/data   # database e file caricati restano qui tra un riavvio e l'altro
+      sizeGB: 1

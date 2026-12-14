@@ -330,7 +330,7 @@ const route = (method, pattern, handler, opts = {}) => {
 
 // --- Pubbliche ---
 route('GET', '/api/meta', async (req, res) => {
-  ok(res, { appTitle: db.settings.appTitle || 'GDT Pocket', ai: await ai.aiStatus(), lanUrls: lanUrls(), publicUrl: process.env.PUBLIC_URL || null });
+  ok(res, { appTitle: db.settings.appTitle || 'GDT Pocket', ai: await ai.aiStatus(), lanUrls: lanUrls(), publicUrl: process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || null });
 });
 
 route('GET', '/api/games', (req, res) => {

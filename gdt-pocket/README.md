@@ -106,6 +106,12 @@ Ogni domanda invia al servizio gli estratti dei manuali pertinenti; la ricerca o
 npm test
 ```
 
+## Pubblicare online su Render
+
+Nella radice del repository c'è `render.yaml`: su Render scegli **New → Blueprint**, collega il repository e il branch, inserisci la password del CMS (`GDT_ADMIN_PASSWORD`) e, se vuoi la ricerca AI, `ANTHROPIC_API_KEY`. Render crea un servizio web (piano Starter) con un disco permanente montato in `/var/data`, dove restano database e file caricati. L'indirizzo pubblico (`https://…onrender.com`) viene usato da solo per i link e i QR delle stanze.
+
+Il piano gratuito di Render non ha disco permanente: a ogni riavvio i contenuti caricati andrebbero persi.
+
 ## Backup
 
 Copia la cartella `data/` (contiene `db.json` con tutti i contenuti e le partite, e `uploads/` con immagini e PDF). Dal CMS puoi anche scaricare i contenuti in JSON.
