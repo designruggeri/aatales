@@ -112,6 +112,14 @@ Nella radice del repository c'è `render.yaml`: su Render scegli **New → Bluep
 
 Il piano gratuito di Render non ha disco permanente: a ogni riavvio i contenuti caricati andrebbero persi.
 
+## Pubblicare su un hosting cPanel (es. Keliweb KeliPRO)
+
+1. In cPanel crea un sottodominio (es. `giochi.tuodominio.it`) e attiva l'https (AutoSSL / Let's Encrypt).
+2. Carica la cartella `gdt-pocket` fuori da `public_html` (senza `node_modules` e `data`).
+3. *Software → Setup Node.js App → Create Application*: Node 18 o più recente, modalità *Production*, Application root la cartella caricata, Application URL il sottodominio, startup file **`app.js`**. Variabili: `GDT_DATA_DIR` (cartella fuori da `public_html`, es. `/home/UTENTE/gdt-data`), `GDT_ADMIN_PASSWORD`, `PUBLIC_URL` (es. `https://giochi.tuodominio.it`).
+4. *Run NPM Install*, poi *Start*. Per portare i contenuti dal computer: ferma l'app, copia `db.json` e `uploads/` dentro `GDT_DATA_DIR`, riavvia.
+5. Prova le stanze con due telefoni: una carta pescata su uno deve comparire sull'altro entro un secondo.
+
 ## Backup
 
 Copia la cartella `data/` (contiene `db.json` con tutti i contenuti e le partite, e `uploads/` con immagini e PDF). Dal CMS puoi anche scaricare i contenuti in JSON.
