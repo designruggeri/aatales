@@ -28,6 +28,8 @@ function shuffle(arr) {
 
 class GameError extends Error {}
 const fail = (msg) => { throw new GameError(msg); };
+// La «Griglia condivisa» vive in un modulo a parte (vedi grid.js).
+const grid = require('./grid')({ shuffle, uid, log: (...x) => log(...x), fail });
 
 // ---------- Regole ----------
 
@@ -197,6 +199,7 @@ function act(t, actor, a, ctx) {
   const deckDef = (id) => decks.find((d) => d.id === id) || fail('Mazzo non trovato');
   const who = actor.name + (actor.teamId && t.type === 'room' ? ` (${teamName(t, actor.teamId)})` : '');
   if (t.closed) fail('La stanza è chiusa');
+  if (/^grid[A-Z]/.test(a.type)) return grid.act(t, actor, a, Object.assign({ colors: COLORS, resync: () => sync(t, decks, dice) }, ctx));
 
   switch (a.type) {
     // --- Mazzi ---
@@ -424,6 +427,7 @@ function act(t, actor, a, ctx) {
       t.dice = {};
       for (const x of [...t.teams, ...t.players]) x.score = 0;
       t.turn = { index: 0, round: 1 };
+      t.grid = null;
       log(t, actor, { type: 'reset', text: `${who} ha azzerato la partita (mazzi, dadi, punteggi e turni)`, notify: true });
       return {};
     }
@@ -523,8 +527,9 @@ function view(t, viewer) {
     dice: t.dice,
     turn: Object.assign({}, t.turn, { current: currentTurn(t), order: turnOrder(t) }),
     history,
+    grid: grid.view(t),
     me: viewer.isHost !== undefined ? { id: viewer.id, name: viewer.name, teamId: viewer.teamId, isHost: !!viewer.isHost } : null,
   };
 }
 
-module.exports = { createTable, sync, act, join, view, defaultRules, GameError, shuffle, COLORS };
+module.exports = { gridConfig: grid.config, createTable, sync, act, join, view, defaultRules, GameError, shuffle, COLORS };

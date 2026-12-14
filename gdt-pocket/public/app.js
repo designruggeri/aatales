@@ -202,7 +202,7 @@
     // risalvato dal CMS dopo l'aggiornamento, la misuriamo qui su alcune carte.
     const deckAr = (deckId) => { const d = deckDefs[deckId]; return (d && d.ar) || (d && d.ratio === 'landscape' ? 7 / 5 : d && d.ratio === 'square' ? 1 : 5 / 7); };
     const measureDecks = () => Promise.all(game.decks.filter((d) => !d.ar && d.cards.length).map(async (d) => {
-      const urls = [...new Set(d.cards.map((c) => c.image))].slice(0, 7);
+      const urls = [...new Set(d.cards.map((c) => c.image).filter(Boolean))].slice(0, 7);
       const ars = (await Promise.all(urls.map((u) => new Promise((res) => { const im = new Image(); im.onload = () => res(im.naturalWidth / im.naturalHeight); im.onerror = () => res(null); im.src = u; })))).filter(Boolean).sort((a, b) => a - b);
       if (ars.length) deckDefs[d.id].ar = ars[Math.floor(ars.length / 2)];
       return ars.length;
@@ -210,7 +210,10 @@
     const manualsById = Object.fromEntries(game.manuals.map((m) => [m.id, m]));
 
     let st = initial || null;
-    let tab = 'table';
+    // «Griglia condivisa»: modalità attivabile dal CMS per singolo gioco (solo partite su questo dispositivo)
+    const gridCfg = game.sharedGrid || {};
+    let tab = gridCfg.enabled && !(initial && initial.type === 'room') && !token ? 'grid' : 'table';
+    let gridUi = null;
     let lastSeen = null;
     let unread = 0;
     let histFilter = 'all';
@@ -246,6 +249,7 @@
       <nav class="tabs" id="tabs"></nav>
       <div class="layout">
         <div id="main">
+          <div data-tab="grid"><div id="gridView"></div></div>
           <div data-tab="table">
             <button class="btn primary stage-back" id="stageBack" hidden>${icon('compass')} Torna all'inquadratura del tavolo</button>
             <div class="panel" id="decksPanel"><div class="panel-h"><h2>Mazzi di carte</h2></div><div class="panel-b tight" id="decks"></div></div>
@@ -321,10 +325,12 @@
 
     // ---- Tabs ----
     function tabsList() {
-      const t = [
+      const t = [];
+      if (gridCfg.enabled && !isRoom()) t.push({ id: 'grid', label: 'Griglia', icon: 'checklist' });
+      t.push(
         { id: 'table', label: 'Tavolo', icon: 'cards' },
         { id: 'scores', label: 'Punteggi', icon: 'trophy' },
-      ];
+      );
       if (!isRoom() || me().isHost || st.rules.showManuals) t.push({ id: 'manuals', label: 'Regole', icon: 'book' });
       if (isRoom()) t.push({ id: 'room', label: 'Stanza', icon: 'message', badge: unread });
       t.push({ id: 'history', label: 'Cronologia', icon: 'history' });
@@ -337,7 +343,9 @@
       $bottom.hidden = false;
       $bottom.innerHTML = list.map((x) => `<button data-t="${x.id}" class="${x.id === tab ? 'active' : ''}"><span class="i">${icon(x.icon)}</span>${x.label}${x.badge ? `<span class="badge">${x.badge}</span>` : ''}</button>`).join('');
       document.querySelectorAll('#main > [data-tab]').forEach((el) => { el.hidden = el.dataset.tab !== tab; });
-      $('side').hidden = tab === 'history';
+      $('side').hidden = tab === 'history' || tab === 'grid';
+      document.body.classList.toggle('grid-on', tab === 'grid');
+      if (gridUi && tab === 'grid') gridUi.render();
       if (stage) stage.sync();
     }
     function setTab(t) {
@@ -453,6 +461,7 @@
     // ---- Mazzi ----
     function cardImg(cardId, extra = '') {
       const c = cards[cardId];
+      if (c && !c.image) return `<div class="card-img word-face" ${extra}><span>${esc(c.name)}</span></div>`;
       return c ? `<img class="card-img" src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy" ${extra}>` : '<div class="card-img empty-slot"></div>';
     }
     function backImg(deckId, extra = '') {
@@ -523,13 +532,13 @@
       const s = st.decks[key];
       if (el.dataset.zoom) {
         const vis = s.drawn.filter((x) => !x.hidden);
-        lightbox(vis.map((x) => ({ src: cards[x.cardId].image, caption: `${cards[x.cardId].name} — pescata da ${x.by} alle ${fmtTime(x.at)}` })), vis.findIndex((x) => x.uid === el.dataset.zoom));
+        lightbox(vis.map((x) => ({ src: cards[x.cardId].image, text: cards[x.cardId].name, caption: `${cards[x.cardId].name} — pescata da ${x.by} alle ${fmtTime(x.at)}` })), vis.findIndex((x) => x.uid === el.dataset.zoom));
         return;
       }
       const a = el.dataset.a;
       if (a === 'viewDiscard') {
         const list = s.discard.slice().reverse();
-        lightbox(list.map((id, i) => ({ src: cards[id].image, caption: `${cards[id].name} — scarto ${i === 0 ? 'più recente' : `n. ${list.length - i}`}` })));
+        lightbox(list.map((id, i) => ({ src: cards[id].image, text: cards[id].name, caption: `${cards[id].name} — scarto ${i === 0 ? 'più recente' : `n. ${list.length - i}`}` })));
         return;
       }
       if (a === 'draw1') return act({ type: 'draw', deck: key, count: 1 });
@@ -705,7 +714,7 @@
       || (histFilter === 'score' && ['score', 'team', 'player', 'edit'].includes(e.type))
       || (histFilter === 'msg' && ['turn', 'notify', 'chat', 'join', 'note', 'system'].includes(e.type));
     function histItem(e, isNew, withDay) {
-      const thumbs = e.cards && e.cards.length ? `<div class="thumbs">${e.cards.map((c, i) => `${cards[c] ? `<img src="${esc(cards[c].image)}" alt="${esc(cards[c].name)}" title="${i + 1}ª: ${esc(cards[c].name)}" data-hcards="${e.id}" data-i="${i}" loading="lazy">` : ''}`).join('')}</div>` : '';
+      const thumbs = e.cards && e.cards.length ? `<div class="thumbs">${e.cards.map((c, i) => `${cards[c] && cards[c].image ? `<img src="${esc(cards[c].image)}" alt="${esc(cards[c].name)}" title="${i + 1}ª: ${esc(cards[c].name)}" data-hcards="${e.id}" data-i="${i}" loading="lazy">` : ''}`).join('')}</div>` : '';
       const dice = e.results ? `<div class="thumbs">${e.results.map((r) => { const d = diceDefs[r.dieId]; const f = d && d.faces.find((x) => x.id === r.faceId); return f && f.image ? `<img src="${esc(f.image)}" alt="${esc(f.label)}" style="aspect-ratio:1">` : ''; }).join('')}</div>` : '';
       return `<li class="${isNew ? 'new' : ''}"><span class="ic ${esc(e.type)}">${icon(ICONS[e.type] || 'dot')}</span>
         <div class="tx">${e.important ? `<b>${icon('megaphone')} ` : ''}${esc(e.text)}${e.important ? '</b>' : ''}${thumbs}${dice}</div>
@@ -737,7 +746,7 @@
       const img = e.target.closest('[data-hcards]');
       if (img) {
         const entry = st.history.find((x) => String(x.id) === img.dataset.hcards);
-        if (entry) lightbox(entry.cards.filter((c) => cards[c]).map((c, i) => ({ src: cards[c].image, caption: `${i + 1}ª carta: ${cards[c].name} — ${entry.actor}, ${fmtTime(entry.at, true)}` })), Number(img.dataset.i));
+        if (entry) lightbox(entry.cards.filter((c) => cards[c]).map((c, i) => ({ src: cards[c].image, text: cards[c].name, caption: `${i + 1}ª carta: ${cards[c].name} — ${entry.actor}, ${fmtTime(entry.at, true)}` })), Number(img.dataset.i));
       }
     });
     $('noteBtn').onclick = () => {
@@ -951,6 +960,7 @@
 
     function renderAll(newIds) {
       if (stage) stage.render();
+      if (gridUi && tab === 'grid') gridUi.render();
       renderHead();
       renderTabs();
       renderTurn();
@@ -982,6 +992,7 @@
       showMaterials: () => showMaterials(false),
     });
     $('stageBack').onclick = () => stage.backToStage();
+    gridUi = window.GDTGrid({ el: $('gridView'), st: () => st, act, setTab, config: () => gridCfg });
 
     // Stato iniziale e aggiornamenti in tempo reale
     if (!st) st = await api(`/api/tables/${tableId}${tq}`);
@@ -1001,7 +1012,7 @@
     connect();
     const onVis = () => { if (!document.hidden && es && es.readyState === EventSource.CLOSED) connect(); };
     document.addEventListener('visibilitychange', onVis);
-    cleanup = () => { closed = true; if (stage) stage.destroy(); if (es) es.close(); document.removeEventListener('visibilitychange', onVis); document.title = meta.appTitle || 'GDT Pocket'; };
+    cleanup = () => { closed = true; document.body.classList.remove('grid-on'); if (gridUi) gridUi.destroy(); if (stage) stage.destroy(); if (es) es.close(); document.removeEventListener('visibilitychange', onVis); document.title = meta.appTitle || 'GDT Pocket'; };
   }
 
   // ---------- Visualizzatore manuali (PDF con pdf.js, immagini) ----------

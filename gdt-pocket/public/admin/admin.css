@@ -88,3 +88,5 @@ textarea.mono-text { font-family: var(--mono); font-size: .85rem; line-height: 1
 .ratio-info { display: flex; align-items: center; gap: .6rem; min-height: 2.4rem; flex-wrap: wrap; }
 .ratio-info .shape { display: inline-block; height: 28px; border: 2px solid var(--ink); border-radius: 4px; background: var(--pink); }
 .ratio-info .skel-line { width: 10em; }
+/* Carte solo testo (parole) */
+.word-card { width: 100%; aspect-ratio: var(--ar, 5/7); border-radius: 6px; background: var(--yellow-soft); border: 1.5px solid var(--yellow); display: grid; place-items: center; padding: 6px; text-align: center; font-weight: 700; overflow-wrap: anywhere; }

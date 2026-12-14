@@ -232,7 +232,7 @@
   async function gameScreen(c, id, section, sub) {
     let g;
     try { g = await api(`/api/admin/games/${id}`); } catch (e) { c.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-    const tabs = [['details', 'Dettagli'], ['materials', `Componenti (${(g.materials || []).length})`], ['decks', `Mazzi (${g.decks.length})`], ['dice', `Dadi (${g.dice.length})`], ['manuals', `Manuali (${g.manuals.length})`], ['rules', 'Regole stanze'], ['rooms', `Stanze (${g.rooms.length})`]];
+    const tabs = [['details', 'Dettagli'], ['materials', `Componenti (${(g.materials || []).length})`], ['decks', `Mazzi (${g.decks.length})`], ['dice', `Dadi (${g.dice.length})`], ['manuals', `Manuali (${g.manuals.length})`], ['grid', `Griglia condivisa${g.sharedGrid && g.sharedGrid.enabled ? ' · attiva' : ''}`], ['rules', 'Regole stanze'], ['rooms', `Stanze (${g.rooms.length})`]];
     c.innerHTML = `
       <section class="game-head">
         <div class="thumb" style="${g.cover ? `background-image:url('${esc(g.cover)}')` : `background:${esc(g.color || colorFor(g.name))}`}"></div>
@@ -248,6 +248,7 @@
     if (section === 'dice') return sub ? diceEditor(sec, g, sub) : diceSection(sec, g);
     if (section === 'manuals') return manualsSection(sec, g);
     if (section === 'rules') return rulesSection(sec, g);
+    if (section === 'grid') return gridSection(sec, g);
     if (section === 'rooms') return roomsSection(sec, g);
   }
 
@@ -311,6 +312,41 @@
       const ng = await api(`/api/admin/games/${g.id}/duplicate`, { method: 'POST' });
       toast('Gioco duplicato', 'ok');
       location.hash = `#/game/${ng.id}`;
+    };
+  }
+
+  // ---------- Griglia condivisa ----------
+  // Un solo smartphone passato tra i giocatori per giochi di disegno e deduzione.
+  function gridSection(sec, g) {
+    const c = Object.assign({ enabled: false, deckId: '', rounds: 4, seconds: 120 }, g.sharedGrid || {});
+    const norm = (x) => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const distinct = (d) => new Set(d.cards.map((x) => norm(x.name)).filter(Boolean)).size;
+    sec.innerHTML = `<div class="panel"><div class="panel-h"><h2>Griglia condivisa</h2><span class="spacer"></span><button class="btn primary" id="sgSave">${icon('check')} Salva</button></div>
+      <div class="panel-b">
+        <p class="muted" style="margin-top:0">Per giochi di disegno e deduzione con un solo smartphone passato di mano. L'app pesca una parola segreta per ogni giocatore, avvia il timer di disegno (i disegni si fanno sulle plance fisiche), mescola le parole disegnate con altrettante esche dello stesso mazzo e gestisce turni ed eliminazioni: esca <b>+1</b>, parola disegnata <b>−2</b>. Le squadre sono due.</p>
+        <label class="check" style="margin-bottom:1rem"><input type="checkbox" id="sgOn" ${c.enabled ? 'checked' : ''}> <b>Attiva la griglia condivisa per questo gioco</b></label>
+        <div class="form-grid">
+          <div class="field"><label class="f">Mazzo delle parole</label><select class="input" id="sgDeck">${g.decks.map((d) => `<option value="${esc(d.id)}" ${d.id === (c.deckId || (g.decks[0] && g.decks[0].id)) ? 'selected' : ''}>${esc(d.name)} (${distinct(d)} parole diverse)</option>`).join('') || '<option value="">Nessun mazzo</option>'}</select></div>
+          <div class="field"><label class="f">Tempo per disegnare (secondi)</label><input class="input" type="number" id="sgSec" min="10" max="1800" step="5" value="${esc(c.seconds)}"></div>
+          <div class="field"><label class="f">Numero di round</label><input class="input" type="number" id="sgRounds" min="1" max="20" value="${esc(c.rounds)}"></div>
+        </div>
+        <div class="small muted" id="sgInfo"></div>
+        <p class="small muted">La parola di ogni carta è il suo <b>nome</b>. Nel mazzo puoi caricare immagini (il nome del file diventa la parola) oppure usare <b>Aggiungi parole</b> per incollare un elenco. Le carte con lo stesso testo contano come una sola parola.</p>
+      </div></div>`;
+    const info = () => {
+      const d = g.decks.find((x) => x.id === document.getElementById('sgDeck').value);
+      const el = document.getElementById('sgInfo');
+      if (!d) { el.innerHTML = `${icon('alert')} Crea prima un mazzo con le parole nella scheda Mazzi.`; return; }
+      const n = distinct(d);
+      const max = Math.floor(n / 2);
+      el.innerHTML = `Ogni round usa 2 parole per giocatore (una da disegnare e un'esca). Con ${n} parole diverse si gioca fino a <b>${max} giocatori</b>; le carte usate vanno negli scarti e vengono rimescolate quando servono.${g.maxPlayers && g.maxPlayers > max ? ` <span class="tag yellow">${icon('alert')} per ${esc(g.maxPlayers)} giocatori servono almeno ${g.maxPlayers * 2} parole</span>` : ''}`;
+    };
+    info();
+    document.getElementById('sgDeck').onchange = () => { info(); dirty = true; };
+    sec.querySelectorAll('input').forEach((x) => x.addEventListener('input', () => { dirty = true; }));
+    document.getElementById('sgSave').onclick = async () => {
+      const body = { sharedGrid: { enabled: document.getElementById('sgOn').checked, deckId: document.getElementById('sgDeck').value, seconds: document.getElementById('sgSec').value, rounds: document.getElementById('sgRounds').value } };
+      try { await api(`/api/admin/games/${g.id}`, { method: 'PUT', body }); dirty = false; toast('Griglia condivisa salvata', 'ok'); router(); } catch (e) { toast(e.message, 'err'); }
     };
   }
 
@@ -427,7 +463,7 @@
               <div class="ratio-info" id="ratioInfo"></div>
               <div class="small muted">Calcolato dalle immagini dei fronti: nell'app le carte hanno la stessa forma delle tue grafiche e si vedono sempre intere.</div></div>
           </div></div></div></div>
-      <div class="panel"><div class="panel-h"><h2>Carte</h2><span class="tag" id="cardCount"></span><span class="spacer"></span><button class="btn sm" id="orientCards">${icon('orient')} Orienta le carte</button><button class="btn sm" id="sortCards">Ordina per nome</button><button class="btn sm danger" id="clearCards">Svuota</button></div>
+      <div class="panel"><div class="panel-h"><h2>Carte</h2><span class="tag" id="cardCount"></span><span class="spacer"></span><button class="btn sm" id="addWords">${icon('note')} Aggiungi parole</button><button class="btn sm" id="orientCards">${icon('orient')} Orienta le carte</button><button class="btn sm" id="sortCards">Ordina per nome</button><button class="btn sm danger" id="clearCards">Svuota</button></div>
         <div class="panel-b">
           <div class="drop" id="cardDrop"><span class="big">${icon('upload')}</span><b>Trascina qui le immagini delle carte</b> oppure clicca per sceglierle<div class="small muted">Puoi selezionarne tante insieme (JPG, PNG, WEBP). Il nome del file diventa il nome della carta; un file chiamato <code>nome x3.jpg</code> crea 3 copie.</div></div>
           <div class="items cards-grid" id="cards" style="margin-top:14px"></div>
@@ -437,7 +473,7 @@
     let renderCards = () => {
       document.getElementById('cardCount').textContent = `${d.cards.length} diverse · ${d.cards.reduce((s, c) => s + (Number(c.copies) || 1), 0)} totali`;
       document.getElementById('cards').innerHTML = d.cards.map((c, i) => `<div class="item" data-i="${i}">
-        <img src="${esc(c.image)}" alt="" loading="lazy" data-zoom>
+        ${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy" data-zoom>` : `<div class="word-card" title="Carta solo testo"><span>${esc(c.name)}</span></div>`}
         <input class="input sm" data-f="name" value="${esc(c.name)}" title="Nome della carta">
         <div class="row nowrap" style="gap:4px"><span class="small muted">Copie</span><input class="input sm" type="number" min="1" max="50" data-f="copies" value="${esc(c.copies || 1)}"></div>
         <div class="ctl"><button class="btn" data-m="-1" title="Sposta indietro" aria-label="Sposta indietro">${icon('chevronLeft')}</button>${rotBtns()}<button class="btn" data-m="1" title="Sposta avanti" aria-label="Sposta avanti">${icon('chevronRight')}</button></div>
@@ -456,6 +492,7 @@
       ['portrait', 'landscape', 'square'].forEach((x) => { cardsEl2.classList.toggle(`r-${x}`, x === r); document.getElementById('backPrev').classList.toggle(`r-${x}`, x === r); });
       const info = document.getElementById('ratioInfo');
       if (!d.cards.length) { info.innerHTML = '<span class="muted">Carica le carte per calcolarlo</span>'; return; }
+      if (!d.cards.some((c) => c.image)) { info.innerHTML = '<span class="muted">Carte solo testo: verticali</span>'; return; }
       if (!measured) { info.innerHTML = `${skeleton('line')}`; return; }
       const label = { portrait: 'Verticale', landscape: 'Orizzontale', square: 'Quadrato' }[r];
       info.innerHTML = `<span class="shape ${r}" style="aspect-ratio:${measured}"></span><b>${label}</b><span class="mono small muted">${measured >= 1 ? `${measured.toFixed(2)} : 1` : `1 : ${(1 / measured).toFixed(2)}`}</span>${mixed ? `<span class="tag yellow" title="Alcune carte hanno proporzioni diverse: nell'app si vedranno comunque intere">${icon('alert')} proporzioni diverse</span>` : ''}`;
@@ -465,7 +502,7 @@
     const sizeCache = {};
     async function measureDeck() {
       const run = ++measureRun;
-      const urls = [...new Set(d.cards.map((c) => c.image))];
+      const urls = [...new Set(d.cards.map((c) => c.image).filter(Boolean))];
       if (!urls.length) { measured = null; mixed = false; applyRatio(); return null; }
       const ars = [];
       for (const u of urls) {
@@ -495,7 +532,7 @@
       const it = e.target.closest('[data-i]');
       if (!it) return;
       const i = Number(it.dataset.i);
-      if (e.target.closest('[data-zoom]')) return lightbox(d.cards.map((c) => ({ src: c.image, caption: c.name })), i);
+      if (e.target.closest('[data-zoom]')) { const w = d.cards.filter((c) => c.image); return lightbox(w.map((c) => ({ src: c.image, caption: c.name })), w.indexOf(d.cards[i])); }
       if (e.target.closest('[data-del]')) { d.cards.splice(i, 1); mark(); renderCards(); return; }
       const rot = e.target.closest('[data-rot]');
       if (rot) {
@@ -570,7 +607,7 @@
         const withBack = m.el.querySelector('#orBack').checked;
         m.close();
         const wrong = (sz) => (want === 'portrait' ? sz.w > sz.h * 1.02 : sz.h > sz.w * 1.02);
-        const urls = [...new Set(d.cards.map((c) => c.image).concat(withBack && d.back ? [d.back] : []))];
+        const urls = [...new Set(d.cards.map((c) => c.image).filter(Boolean).concat(withBack && d.back ? [d.back] : []))];
         const pm = progressModal('Orientamento delle carte');
         const done = {};
         let turned = 0;
@@ -586,6 +623,43 @@
         if (turned) mark();
         renderCards();
         toast(turned ? `${turned} ${turned === 1 ? 'immagine girata' : 'immagini girate'}: ricordati di salvare` : 'Tutte le immagini erano già orientate bene', turned ? 'ok' : '', 5000);
+      };
+    };
+    // Carte solo testo: un elenco di parole incollato, una per riga
+    document.getElementById('addWords').onclick = () => {
+      const m = modal({
+        title: 'Aggiungi parole',
+        body: `<p class="muted" style="margin-top:0">Una parola (o frase) per riga: ogni riga diventa una carta solo testo, utile per i giochi con parole segrete. Scrivi <code>parola x3</code> per 3 copie. Le parole già presenti vengono saltate.</p>
+          <textarea class="input" id="wordsIn" rows="10" placeholder="Mela&#10;Treno&#10;Faro&#10;Gatto"></textarea><div class="small muted" id="wordsCount" style="margin-top:6px"></div>`,
+        footer: '<button class="btn" data-close>Annulla</button><button class="btn primary" id="wordsGo">Aggiungi</button>',
+      });
+      const ta = m.el.querySelector('#wordsIn');
+      const parse = () => {
+        const have = new Set(d.cards.map((c) => c.name.trim().toLowerCase()));
+        const out = [];
+        for (let line of ta.value.split(/\r?\n/)) {
+          line = line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim();
+          if (!line) continue;
+          let copies = 1;
+          const mm = line.match(/^(.*?)\s*[x×]\s*(\d{1,2})$/i);
+          if (mm) { line = mm[1].trim(); copies = Math.min(50, parseInt(mm[2], 10)); }
+          const k = line.toLowerCase();
+          if (!line || have.has(k)) continue;
+          have.add(k);
+          out.push({ name: line.slice(0, 100), image: '', copies });
+        }
+        return out;
+      };
+      ta.addEventListener('input', () => { m.el.querySelector('#wordsCount').textContent = `${parse().length} parole nuove`; });
+      setTimeout(() => ta.focus(), 50);
+      m.el.querySelector('#wordsGo').onclick = () => {
+        const list = parse();
+        if (!list.length) return toast('Nessuna parola nuova da aggiungere', 'err');
+        d.cards.push(...list);
+        m.close();
+        mark();
+        renderCards();
+        toast(`${list.length} parole aggiunte: ricordati di salvare`, 'ok');
       };
     };
     document.getElementById('sortCards').onclick = () => { d.cards.sort((a, b) => a.name.localeCompare(b.name, 'it', { numeric: true })); mark(); renderCards(); };

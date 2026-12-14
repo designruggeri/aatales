@@ -88,7 +88,7 @@
     const draw = () => {
       const it = items[i];
       deg = 0;
-      lb.innerHTML = `<div class="lb-stage"><img src="${esc(it.src)}" alt=""></div>${it.caption ? `<div class="cap">${esc(it.caption)}</div>` : ''}
+      lb.innerHTML = `<div class="lb-stage">${it.src ? `<img src="${esc(it.src)}" alt="">` : `<div class="lb-word word-face">${esc(it.text || it.caption || '')}</div>`}</div>${it.caption ? `<div class="cap">${esc(it.caption)}</div>` : ''}
         <div class="nav">${items.length > 1 ? `<button class="btn" data-p aria-label="Precedente">${icon('chevronLeft')}</button><span style="color:#fff;align-self:center">${i + 1} / ${items.length}</span><button class="btn" data-n aria-label="Successiva">${icon('chevronRight')}</button>` : ''}
           <button class="btn" data-rl aria-label="Ruota a sinistra" title="Ruota a sinistra">${icon('rotateCcw')}</button><button class="btn" data-rr aria-label="Ruota a destra" title="Ruota a destra">${icon('rotateCw')}</button><button class="btn" data-x aria-label="Chiudi">${icon('x')}</button></div>`;
     };

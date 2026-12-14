@@ -161,6 +161,7 @@ function gameFull(g) {
     materials: g.materials || [],
     materialsNote: g.materialsNote || '',
     showMaterials: g.showMaterials !== false,
+    sharedGrid: engine.gridConfig(g),
     decks: gameDecks(g.id),
     dice: gameDice(g.id),
     manuals: gameManuals(g.id).map(publicManual),
@@ -251,6 +252,11 @@ function cleanGame(b, g = {}) {
   }
   if ('materialsNote' in b) out.materialsNote = str(b.materialsNote, 600);
   if ('showMaterials' in b) out.showMaterials = b.showMaterials !== false;
+  // Griglia condivisa: modalità attivabile per singolo gioco
+  if ('sharedGrid' in b && b.sharedGrid && typeof b.sharedGrid === 'object') {
+    const x = b.sharedGrid;
+    out.sharedGrid = engine.gridConfig({ sharedGrid: { enabled: !!x.enabled, deckId: str(x.deckId, 40), rounds: x.rounds, seconds: x.seconds } });
+  }
   if ('color' in b) out.color = /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '';
   for (const k of ['minPlayers', 'maxPlayers', 'year', 'order']) if (k in b) out[k] = num(b[k]);
   if ('roomRules' in b && b.roomRules && typeof b.roomRules === 'object') {
@@ -274,7 +280,8 @@ function cleanCards(list, prev = []) {
     name: str(c.name, 100) || `Carta ${i + 1}`,
     image: url(c.image),
     copies: Math.max(1, Math.min(50, parseInt(c.copies, 10) || 1)),
-  })).filter((c) => c.image);
+    text: !url(c.image) && !!str(c.name, 100),
+  })).filter((c) => c.image || c.text).map(({ text, ...c }) => c);
 }
 
 // Le copie multiple diventano carte distinte nel mazzo giocabile.
@@ -424,7 +431,7 @@ route('POST', '/api/tables/:id/action', async (req, res, p) => {
   if (!t) return;
   const a = await readJson(req);
   const ctx = ctxFor(t.gameId);
-  const full = { decks: ctx.decks.map(expandDeck), dice: ctx.dice };
+  const full = { decks: ctx.decks.map(expandDeck), dice: ctx.dice, game: findGame(t.gameId) };
   engine.sync(t, full.decks, full.dice);
   let actor = v;
   if (t.type === 'local' && a.as) actor = Object.assign({}, v, { name: str(a.as, 40) || v.name });

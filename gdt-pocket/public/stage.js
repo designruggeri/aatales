@@ -71,6 +71,7 @@
     }
     function face(cardId, cls = '') {
       const c = cards[cardId];
+      if (c && !c.image) return `<div class="st-img st-word word-face ${cls}"><span>${esc(c.name)}</span></div>`;
       return c ? `<img class="st-img ${cls}" src="${esc(c.image)}" alt="${esc(c.name)}" draggable="false">` : `<div class="st-img st-back-default ${cls}"></div>`;
     }
     function focusCard(t) {
@@ -565,10 +566,10 @@
         if (box) rotate(box.dataset.rk);
         return;
       }
-      if (a === 'zoom') { const f = focusCard(t); if (f) lightbox([{ src: cards[f.cardId].image, caption: cards[f.cardId].name }]); return; }
+      if (a === 'zoom') { const f = focusCard(t); if (f) lightbox([{ src: cards[f.cardId].image, text: cards[f.cardId].name, caption: cards[f.cardId].name }]); return; }
       if (a === 'zoomDisc') {
         const list2 = t.s.discard.slice().reverse();
-        lightbox(list2.map((id, i) => ({ src: cards[id].image, caption: `${cards[id].name} — ${i === 0 ? "l'ultima scartata" : `scarto ${i + 1} di ${list2.length}`}` })), Number(b.dataset.i));
+        lightbox(list2.map((id, i) => ({ src: cards[id].image, text: cards[id].name, caption: `${cards[id].name} — ${i === 0 ? "l'ultima scartata" : `scarto ${i + 1} di ${list2.length}`}` })), Number(b.dataset.i));
         return;
       }
       if (a === 'focusCard') { if (busy) return; focus[t.key] = b.dataset.uid; setSpot(t, 1); render(); return; }
