@@ -527,7 +527,7 @@ function view(t, viewer) {
     dice: t.dice,
     turn: Object.assign({}, t.turn, { current: currentTurn(t), order: turnOrder(t) }),
     history,
-    grid: grid.view(t),
+    grid: grid.view(t, viewer),
     me: viewer.isHost !== undefined ? { id: viewer.id, name: viewer.name, teamId: viewer.teamId, isHost: !!viewer.isHost } : null,
   };
 }

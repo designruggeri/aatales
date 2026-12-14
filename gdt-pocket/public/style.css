@@ -733,3 +733,17 @@ body.stage-on .toasts { bottom: auto; top: calc(env(safe-area-inset-top) + 62px)
 .st-word { position: relative; overflow: hidden; aspect-ratio: var(--ar, 5 / 7); font-size: clamp(1.4rem, 7vw, 2.2rem); border-radius: 12px; }
 .lb-word { width: min(80vw, 360px); aspect-ratio: 5 / 7; border-radius: 14px; font-size: clamp(1.6rem, 8vw, 2.6rem); }
 .sg-top .spacer { flex: 1; }
+/* Griglia condivisa in stanza (un telefono per giocatore) */
+.sg-you { position: absolute; top: -.6rem; right: .6rem; font-size: .66rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; background: var(--ink); color: var(--bg); padding: .05rem .45rem; border-radius: 999px; }
+.sg-wait { display: flex; align-items: center; justify-content: center; gap: .45rem; margin-top: 1rem; padding: .7rem .8rem; border-radius: 10px; background: var(--surface-2); color: var(--ink-2); font-size: .95rem; text-align: left; }
+.sg-wait svg { flex: none; width: 18px; height: 18px; }
+.sg-progress { margin-top: 1rem; font-size: 1.05rem; }
+.sg-progress b { font-family: var(--mono); font-size: 1.4rem; }
+.sg-seen { list-style: none; margin: .7rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; text-align: left; }
+.sg-seen li { display: flex; align-items: center; gap: .2rem; padding: .4rem .6rem; border-radius: 8px; border: 1px solid var(--line); font-weight: 600; min-width: 0; }
+.sg-seen li svg { width: 16px; height: 16px; margin-left: auto; color: var(--teal-ink); flex: none; }
+.sg-seen li .dots { margin-left: auto; color: var(--muted); }
+.sg-seen li:not(.ok) { opacity: .65; }
+.sg-word.sm { font-size: clamp(1.5rem, 7vw, 2.2rem); padding: 1rem .8rem; }
+.sg-grid.waiting .sg-tile:not(.out) { opacity: .8; box-shadow: none; }
+.sg-timer .btn.block { margin-top: .6rem; }

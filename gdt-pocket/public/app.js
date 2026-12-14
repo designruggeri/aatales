@@ -212,7 +212,7 @@
     let st = initial || null;
     // «Griglia condivisa»: modalità attivabile dal CMS per singolo gioco (solo partite su questo dispositivo)
     const gridCfg = game.sharedGrid || {};
-    let tab = gridCfg.enabled && !(initial && initial.type === 'room') && !token ? 'grid' : 'table';
+    let tab = gridCfg.enabled ? 'grid' : 'table';
     let gridUi = null;
     let lastSeen = null;
     let unread = 0;
@@ -326,7 +326,7 @@
     // ---- Tabs ----
     function tabsList() {
       const t = [];
-      if (gridCfg.enabled && !isRoom()) t.push({ id: 'grid', label: 'Griglia', icon: 'checklist' });
+      if (gridCfg.enabled) t.push({ id: 'grid', label: 'Griglia', icon: 'checklist' });
       t.push(
         { id: 'table', label: 'Tavolo', icon: 'cards' },
         { id: 'scores', label: 'Punteggi', icon: 'trophy' },
@@ -992,7 +992,7 @@
       showMaterials: () => showMaterials(false),
     });
     $('stageBack').onclick = () => stage.backToStage();
-    gridUi = window.GDTGrid({ el: $('gridView'), st: () => st, act, setTab, config: () => gridCfg });
+    gridUi = window.GDTGrid({ el: $('gridView'), st: () => st, act, setTab, config: () => gridCfg, isRoom, me, showInvite });
 
     // Stato iniziale e aggiornamenti in tempo reale
     if (!st) st = await api(`/api/tables/${tableId}${tq}`);

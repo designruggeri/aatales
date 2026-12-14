@@ -62,7 +62,11 @@ Esempio: `ANTHROPIC_API_KEY=sk-ant-... PUBLIC_URL=https://gdt.miosito.it node se
 - **Regole:** apri i manuali (anche sul telefono, pagina per pagina) e fai una domanda. La ricerca trova le pagine pertinenti; con la chiave AI risponde citando il manuale e, se nei manuali non c'è la risposta, **cerca online** e riporta le fonti. Senza chiave propone link per cercare su Google e BoardGameGeek.
 - **Cronologia:** tutte le azioni con data e ora (pescate con le miniature delle carte nell'ordine di pesca, lanci, punteggi, turni, messaggi), con filtri e ricerca. Puoi aggiungere note.
 
-### Griglia condivisa (un solo telefono)
+### Griglia condivisa
+
+Due modi di giocare: con la **partita su questo dispositivo** un solo telefono passa di mano; in una **stanza multigiocatore** ogni giocatore usa il proprio telefono.
+
+#### Un solo telefono
 
 Se il gioco ha la griglia condivisa attiva, la partita su questo dispositivo si apre sulla scheda *Griglia*:
 
@@ -71,6 +75,13 @@ Se il gioco ha la griglia condivisa attiva, la partita su questo dispositivo si 
 3. Allo scadere le parole disegnate vengono mescolate con altrettante esche dello stesso mazzo (parole sempre diverse, anche se nel mazzo ci sono doppioni) in una griglia di carte tutte uguali.
 4. A turno ogni squadra elimina una parola: esca **+1**, parola disegnata **−2** (anche se l'aveva disegnata l'altra squadra). Il riscontro resta visibile finché si tocca *Passa il turno*; un doppio tocco non conta mai due volte.
 5. Il round finisce quando le eliminazioni sono tante quante le esche: si rivelano le parole disegnate e chi le aveva. Nel round successivo inizia l'altra squadra; alla fine si vede la squadra vincitrice o il pareggio. I punti finiscono anche nei punteggi delle squadre e nella cronologia.
+
+#### Più telefoni nella stessa stanza (server Node.js)
+
+1. Il master crea la stanza dal gioco; i giocatori entrano con il codice o il QR e scelgono la squadra. Ogni telefono entrato in una squadra è un giocatore; chi entra senza squadra guarda come spettatore.
+2. Il master tocca *Inizia la partita* nella scheda *Griglia*. Ognuno legge la sua parola sul proprio telefono (il master e gli altri non la vedono) e conferma con *Ho memorizzato*; il master vede chi ha già letto e può far partire il timer anche senza aspettare tutti.
+3. Il timer parte insieme su tutti i telefoni; mentre si disegna ognuno può rivedere la propria parola. Solo il master può aprire la griglia prima dello scadere.
+4. La griglia è identica su tutti i telefoni. Possono eliminare (e passare il turno) solo i telefoni della squadra di turno, oppure il master; se due compagni toccano insieme vale solo la prima scelta. Punteggi, riscontro e riepilogo si aggiornano in tempo reale per tutti.
 
 ### Stanze multigiocatore
 

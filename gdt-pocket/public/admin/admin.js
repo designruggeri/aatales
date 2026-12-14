@@ -324,6 +324,7 @@
     sec.innerHTML = `<div class="panel"><div class="panel-h"><h2>Griglia condivisa</h2><span class="spacer"></span><button class="btn primary" id="sgSave">${icon('check')} Salva</button></div>
       <div class="panel-b">
         <p class="muted" style="margin-top:0">Per giochi di disegno e deduzione con un solo smartphone passato di mano. L'app pesca una parola segreta per ogni giocatore, avvia il timer di disegno (i disegni si fanno sulle plance fisiche), mescola le parole disegnate con altrettante esche dello stesso mazzo e gestisce turni ed eliminazioni: esca <b>+1</b>, parola disegnata <b>−2</b>. Le squadre sono due.</p>
+        <p class="muted">Funziona in due modi: con la <b>partita su questo dispositivo</b> il telefono passa di mano; in una <b>stanza multigiocatore</b> ogni giocatore usa il proprio telefono (entra con il codice o il QR scegliendo la squadra), legge lì la sua parola ed elimina dalla griglia quando tocca alla sua squadra. Il master avvia la partita.</p>
         <label class="check" style="margin-bottom:1rem"><input type="checkbox" id="sgOn" ${c.enabled ? 'checked' : ''}> <b>Attiva la griglia condivisa per questo gioco</b></label>
         <div class="form-grid">
           <div class="field"><label class="f">Mazzo delle parole</label><select class="input" id="sgDeck">${g.decks.map((d) => `<option value="${esc(d.id)}" ${d.id === (c.deckId || (g.decks[0] && g.decks[0].id)) ? 'selected' : ''}>${esc(d.name)} (${distinct(d)} parole diverse)</option>`).join('') || '<option value="">Nessun mazzo</option>'}</select></div>

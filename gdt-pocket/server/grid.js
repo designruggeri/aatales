@@ -69,6 +69,7 @@ module.exports = function makeGrid({ shuffle, uid, log, fail }) {
     g.decoyCards = words.slice(order.length);
     g.decoys = g.decoyCards.length;
     g.reveal = 0;
+    g.seen = {};
     g.tiles = [];
     g.elim = 0;
     g.last = null;
@@ -101,15 +102,20 @@ module.exports = function makeGrid({ shuffle, uid, log, fail }) {
     const deckDef = (id) => decks.find((d) => d.id === id) || fail('Mazzo non trovato');
     const g = t.grid;
     const stale = () => g && a.step != null && Number(a.step) !== g.step;
+    const room = t.type === 'room';
+    const host = !room || !!actor.isHost;
+    // In stanza: sceglie e passa il turno chi è nella squadra di turno (o il master)
+    const inTurn = () => host || actor.teamId === g.teams[g.turnTeam];
+    const inGame = () => host || g.teams.includes(actor.teamId);
 
     switch (a.type) {
       case 'gridStart': {
-        if (t.type !== 'local') fail('La griglia condivisa si usa con una partita su questo dispositivo');
+        if (room && !actor.isHost) fail('Solo il master può avviare la griglia');
         if (g && stale()) return { ignored: true };
         if (g && !['final'].includes(g.status) && !a.force) fail('C\'è già una partita in corso');
         const cfg = config(game);
         // Squadre create al volo dalla schermata di preparazione
-        if (Array.isArray(a.setup)) {
+        if (!room && Array.isArray(a.setup)) {
           for (const s of a.setup.slice(0, 2)) {
             const name = String((s && s.name) || '').trim().slice(0, 40);
             if (!name) continue;
@@ -121,8 +127,10 @@ module.exports = function makeGrid({ shuffle, uid, log, fail }) {
           }
           ctx.resync();
         }
-        const teams = t.teams.filter((tm) => t.players.some((p) => p.teamId === tm.id)).slice(0, 2);
-        if (teams.length < 2) fail('Servono due squadre, ciascuna con almeno un giocatore');
+        // In stanza ogni telefono entrato in una squadra è un giocatore
+        const pool = room ? t.participants.filter((p) => p.teamId) : t.players;
+        const teams = t.teams.filter((tm) => pool.some((p) => p.teamId === tm.id)).slice(0, 2);
+        if (teams.length < 2) fail(room ? 'Servono due squadre, ciascuna con almeno un telefono: i giocatori entrano nella stanza scegliendo la squadra' : 'Servono due squadre, ciascuna con almeno un giocatore');
         const deckId = (cfg.deckId && decks.some((d) => d.id === cfg.deckId)) ? cfg.deckId : (decks[0] && decks[0].id);
         if (!deckId) fail('Questo gioco non ha un mazzo di parole: aggiungilo nel CMS');
         if (g) endRound(t);
@@ -132,7 +140,8 @@ module.exports = function makeGrid({ shuffle, uid, log, fail }) {
           seconds: cfg.seconds,
           deckKey: deckId,
           teams: teams.map((x) => x.id),
-          players: t.players.filter((p) => teams.some((tm) => tm.id === p.teamId)).map((p) => ({ id: p.id, name: p.name, teamId: p.teamId })),
+          mode: room ? 'room' : 'local',
+          players: pool.filter((p) => teams.some((tm) => tm.id === p.teamId)).map((p) => ({ id: p.id, name: p.name, teamId: p.teamId })),
           scores: Object.fromEntries(teams.map((x) => [x.id, 0])),
           round: 1,
           startTeam: 0,
@@ -144,8 +153,24 @@ module.exports = function makeGrid({ shuffle, uid, log, fail }) {
         return {};
       }
       case 'gridSeen': {
-        if (!g || stale() || g.status !== 'reveal') return { ignored: true };
-        g.reveal++;
+        if (!g || g.status !== 'reveal') return { ignored: true };
+        if (room) {
+          // Ognuno legge la sua parola sul proprio telefono, tutti insieme.
+          // Il master può far partire il timer anche se manca qualcuno.
+          if (a.all) {
+            if (!actor.isHost) fail('Solo il master può avviare il timer');
+            if (stale()) return { ignored: true };
+            for (const x of g.assign) g.seen[x.playerId] = true;
+          } else {
+            const mine = g.assign.find((x) => x.playerId === actor.id);
+            if (!mine || g.seen[mine.playerId]) return { ignored: true };
+            g.seen[mine.playerId] = true;
+          }
+          g.reveal = g.assign.filter((x) => g.seen[x.playerId]).length;
+        } else {
+          if (stale()) return { ignored: true };
+          g.reveal++;
+        }
         g.step++;
         if (g.reveal >= g.assign.length) {
           g.status = 'drawing';
@@ -156,6 +181,8 @@ module.exports = function makeGrid({ shuffle, uid, log, fail }) {
       }
       case 'gridOpen': {
         if (!g || stale() || g.status !== 'drawing') return { ignored: true };
+        // In stanza solo il master può chiudere prima il tempo
+        if (room && !actor.isHost && Date.now() < g.endsAt - 1500) fail('Il tempo per disegnare non è ancora finito');
         const tiles = g.assign.map((x) => ({ cardId: x.cardId, word: x.word, kind: 'drawn', playerId: x.playerId }))
           .concat(g.decoyCards.map((x) => ({ cardId: x.cardId, word: x.word, kind: 'decoy', playerId: null })));
         g.tiles = shuffle(tiles).map((x) => Object.assign({ id: uid('w_'), out: null }, x));
@@ -168,6 +195,7 @@ module.exports = function makeGrid({ shuffle, uid, log, fail }) {
       }
       case 'gridPick': {
         if (!g || stale() || g.status !== 'grid') return { ignored: true };
+        if (!inTurn()) fail(`Tocca a “${teamOf(t, g.teams[g.turnTeam]).name}”`);
         const tile = g.tiles.find((x) => x.id === a.tileId);
         if (!tile || tile.out) return { ignored: true };
         const teamId = g.teams[g.turnTeam];
@@ -186,6 +214,7 @@ module.exports = function makeGrid({ shuffle, uid, log, fail }) {
       }
       case 'gridPass': {
         if (!g || stale() || g.status !== 'feedback') return { ignored: true };
+        if (!inTurn()) fail(`Il turno lo passa “${teamOf(t, g.teams[g.turnTeam]).name}”`);
         g.step++;
         g.last = null;
         if (g.elim >= g.decoys) {
@@ -202,6 +231,7 @@ module.exports = function makeGrid({ shuffle, uid, log, fail }) {
       }
       case 'gridNextRound': {
         if (!g || stale() || g.status !== 'roundEnd') return { ignored: true };
+        if (!inGame()) fail('Solo i giocatori o il master possono proseguire');
         g.step++;
         if (g.round >= g.rounds) {
           g.status = 'final';
@@ -218,6 +248,7 @@ module.exports = function makeGrid({ shuffle, uid, log, fail }) {
       }
       case 'gridReset': {
         if (!g) return {};
+        if (room && !actor.isHost) fail('Solo il master può interrompere la griglia');
         if (!['roundEnd', 'final'].includes(g.status)) endRound(t);
         t.grid = null;
         log(t, actor, { type: 'grid', text: 'Griglia condivisa: partita interrotta' });
@@ -230,11 +261,19 @@ module.exports = function makeGrid({ shuffle, uid, log, fail }) {
   }
 
   // Vista: le parole segrete escono solo quando servono.
-  function view(t) {
+  function view(t, viewer) {
     const g = t.grid;
     if (!g) return null;
     const open = g.status === 'roundEnd' || g.status === 'final';
+    const room = g.mode === 'room';
+    // Parola visibile: a fine round a tutti; in stanza al suo giocatore finché disegna;
+    // sul telefono unico solo a chi lo tiene in mano durante il passaggio.
+    const canSee = (x, i) => open || (room
+      ? !!viewer && x.playerId === viewer.id && (g.status === 'reveal' || g.status === 'drawing')
+      : g.status === 'reveal' && i === g.reveal);
     return {
+      mode: g.mode || 'local',
+      seen: room ? g.assign.filter((x) => g.seen && g.seen[x.playerId]).map((x) => x.playerId) : [],
       step: g.step,
       status: g.status,
       round: g.round,
@@ -249,7 +288,7 @@ module.exports = function makeGrid({ shuffle, uid, log, fail }) {
       elim: g.elim,
       reveal: g.reveal,
       history: g.history,
-      assign: g.assign.map((x, i) => ({ playerId: x.playerId, name: x.name, teamId: x.teamId, word: open || (g.status === 'reveal' && i === g.reveal) ? x.word : null })),
+      assign: g.assign.map((x, i) => ({ playerId: x.playerId, name: x.name, teamId: x.teamId, word: canSee(x, i) ? x.word : null })),
       tiles: g.tiles.map((x) => (x.out || open ? { id: x.id, word: x.word, kind: x.kind, playerId: x.playerId, out: x.out } : { id: x.id, word: x.word, out: null })),
       last: g.last,
     };

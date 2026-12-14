@@ -1,6 +1,8 @@
-// GDT Pocket — «Griglia condivisa»: un solo smartphone passato tra i giocatori
-// per giochi di disegno e deduzione. I disegni si fanno sulle plance fisiche;
-// qui ci sono parole segrete, timer, griglia, turni e punteggio.
+// GDT Pocket — «Griglia condivisa» per giochi di disegno e deduzione.
+// Due modi: un solo smartphone passato tra i giocatori (partita su questo
+// dispositivo) oppure un telefono per giocatore nella stessa stanza.
+// I disegni si fanno sulle plance fisiche; qui ci sono parole segrete, timer,
+// griglia, turni e punteggio.
 (function () {
   const { esc, icon, confirmBox } = window.GDT;
 
@@ -12,6 +14,15 @@
     let timer = null;
     let deadline = { step: null, at: 0 };
     let opened = null; // step per cui la griglia è già stata richiesta
+    let peek = null; // in stanza: round in cui si sta rivedendo la propria parola mentre si disegna
+
+    // Stanza: ogni telefono è un giocatore; il master conduce
+    const room = () => !!(ctx.isRoom && ctx.isRoom());
+    const me = () => (ctx.me ? ctx.me() : { isHost: true }) || { isHost: true };
+    const isHost = () => !room() || !!me().isHost;
+    const canTurn = (g) => isHost() || me().teamId === g.teams[g.turnTeam];
+    const inGame = (g) => isHost() || g.teams.includes(me().teamId);
+    const key = (g) => (room() ? `r${g.round}` : g.step); // le conferme degli altri non coprono la mia parola
 
     const G = () => st().grid;
     const team = (id) => st().teams.find((x) => x.id === id) || { id, name: '?', color: 'var(--line)' };
@@ -36,17 +47,43 @@
         return `<div class="sg-team ${on ? 'on' : ''}" style="--tc:${esc(tm.color)}">
           ${on ? '<span class="sg-turn-tag">Tocca a</span>' : ''}
           <span class="sg-tname"><i></i>${esc(tm.name)}</span>
+          ${room() && me().teamId === id ? '<span class="sg-you">voi</span>' : ''}
           <b class="sg-pts" data-team="${esc(id)}">${signed(g.scores[id] || 0)}</b></div>`;
       }).join('')}</div>`;
     }
 
     function top(g, extra = '') {
       return `<div class="sg-top"><span class="sg-round">Round <b>${g.round}</b> di ${g.rounds}</span>${extra}<span class="spacer"></span>
-        <button class="btn sm ghost" data-g="stop">${icon('x')} Interrompi</button></div>`;
+        ${isHost() ? `<button class="btn sm ghost" data-g="stop">${icon('x')} Interrompi</button>` : ''}</div>`;
     }
 
     // ---------- Preparazione ----------
+    function roomSetupView() {
+      const s = st();
+      const cfg = ctx.config();
+      const phones = s.participants.filter((p) => p.teamId);
+      const teams = s.teams.filter((tm) => phones.some((p) => p.teamId === tm.id));
+      const ready = teams.length >= 2;
+      const how = `<ol class="sg-how">
+        <li>Ognuno legge la sua parola segreta sul proprio telefono.</li>
+        <li>Parte per tutti il timer di ${duration(cfg.seconds)}: si disegna sulle plance.</li>
+        <li>Le parole disegnate finiscono in una griglia insieme ad altrettante esche, uguale su tutti i telefoni.</li>
+        <li>A turno le squadre eliminano una parola dai loro telefoni: esca <b>+1</b>, parola disegnata <b>−2</b>.</li>
+      </ol><p class="small muted">${cfg.rounds} round; nel round successivo inizia l'altra squadra. Ogni telefono entrato in una squadra è un giocatore.</p>`;
+      const list = `<div class="sg-teams">${(teams.length ? teams : s.teams).slice(0, 2).map((tm) => `<div class="sg-tcard" style="--tc:${esc(tm.color)}"><b><i></i>${esc(tm.name)}</b><span>${phones.filter((p) => p.teamId === tm.id).map((p) => esc(p.name) + (p.id === me().id ? ' (tu)' : '')).join(', ') || 'Nessun telefono'}</span></div>`).join('')}</div>`;
+      const mine = me().teamId ? '' : (isHost() ? '' : '<p class="small muted">Sei entrato come spettatore: vedrai la griglia ma non avrai una parola.</p>');
+      if (!isHost()) {
+        return `<div class="sg-card sg-setup"><div class="sg-kicker">${icon('users')} Griglia condivisa</div><h2>In attesa del master</h2>${how}${list}${mine}
+          <div class="sg-wait">${icon('clock')} La partita parte quando il master la avvia.</div></div>`;
+      }
+      return `<div class="sg-card sg-setup"><div class="sg-kicker">${icon('users')} Griglia condivisa · stanza ${esc(s.code || '')}</div><h2>${ready ? 'Pronti a giocare?' : 'Aspettiamo le squadre'}</h2>${how}${list}
+        ${ready ? `<button class="btn primary lg block" data-g="start">${icon('check')} Inizia la partita</button>`
+        : `<div class="sg-wait">${icon('info')} Servono due squadre con almeno un telefono ciascuna: i giocatori entrano nella stanza con il codice o il QR e scelgono la squadra.</div>`}
+        <button class="btn ghost block" data-g="invite">${icon('qr')} Invita giocatori</button></div>`;
+    }
+
     function setupView() {
+      if (room()) return roomSetupView();
       const s = st();
       const teams = s.teams.filter((tm) => s.players.some((p) => p.teamId === tm.id)).slice(0, 2);
       const ready = teams.length === 2;
@@ -75,7 +112,38 @@
     }
 
     // ---------- 1. Parole segrete ----------
+    function roomRevealView(g) {
+      const mine = g.assign.find((x) => x.playerId === me().id);
+      const done = g.seen.length;
+      const waiting = `<div class="sg-progress"><b>${done}</b> di ${g.assign.length} hanno letto la parola</div>
+        <ul class="sg-seen">${g.assign.map((x) => `<li class="${g.seen.includes(x.playerId) ? 'ok' : ''}" style="--tc:${esc(team(x.teamId).color)}"><i></i>${esc(x.name)}${g.seen.includes(x.playerId) ? icon('check') : '<span class="dots">…</span>'}</li>`).join('')}</ul>`;
+      if (mine && !g.seen.includes(mine.playerId) && hiding !== key(g)) {
+        const tm = team(mine.teamId);
+        const open = shown === key(g) && mine.word;
+        return `${top(g)}
+          <div class="sg-card sg-reveal" style="--tc:${esc(tm.color)}">
+            <div class="sg-kicker">La tua parola segreta</div>
+            ${open ? `<div class="sg-word" aria-live="polite">${esc(mine.word)}</div>
+              <p class="small muted">Memorizzala e non farla vedere agli altri. Potrai rivederla mentre disegni.</p>
+              <button class="btn navy lg block" data-g="hide">${icon('eyeOff')} Ho memorizzato: nascondi</button>`
+            : `<div class="sg-name">${esc(mine.name)}</div><div class="sg-chip"><i></i>${esc(tm.name)}</div>
+              <div class="sg-secret" aria-hidden="true">?</div>
+              <button class="btn primary lg block" data-g="show">Mostra la parola</button>
+              <p class="small muted">Copri lo schermo: la parola è solo tua.</p>`}
+          </div>`;
+      }
+      return `${top(g)}
+        <div class="sg-card sg-reveal">
+          <div class="sg-kicker">${mine ? 'Parola memorizzata' : 'Parole segrete'}</div>
+          <div class="sg-secret" aria-hidden="true">${icon(mine ? 'check' : 'eyeOff')}</div>
+          <div class="sg-pass">${mine ? 'Aspettiamo gli altri giocatori' : 'I giocatori stanno leggendo la loro parola'}</div>
+          ${waiting}
+          ${isHost() ? `<button class="btn block" data-g="force">${icon('skip')} Avvia il timer comunque</button>` : ''}
+        </div>`;
+    }
+
     function revealView(g) {
+      if (room()) return roomRevealView(g);
       const cur = g.assign[g.reveal];
       const tm = team(cur.teamId);
       const open = shown === g.step && cur.word;
@@ -106,8 +174,18 @@
           <div class="sg-kicker">${icon('pencil')} Si disegna sulle plance</div>
           <div class="sg-clock" id="sgClock" style="--p:1"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle class="arc" cx="60" cy="60" r="52" pathLength="100"/></svg><span id="sgTime">--:--</span></div>
           <p class="muted">Quando il tempo finisce si apre la griglia con le parole disegnate e le esche.</p>
-          <button class="btn block" data-g="open">${icon('skip')} Abbiamo finito: apri la griglia</button>
+          ${myWord(g)}
+          ${isHost() ? `<button class="btn block" data-g="open">${icon('skip')} Abbiamo finito: apri la griglia</button>` : ''}
         </div>`;
+    }
+    // In stanza ognuno può rivedere la sua parola mentre disegna
+    function myWord(g) {
+      if (!room()) return '';
+      const mine = g.assign.find((x) => x.playerId === me().id && x.word);
+      if (!mine) return '';
+      return peek === key(g)
+        ? `<div class="sg-word sm">${esc(mine.word)}</div><button class="btn block" data-g="unpeek">${icon('eyeOff')} Nascondi la mia parola</button>`
+        : `<button class="btn block" data-g="peek">${icon('search')} Rivedi la mia parola</button>`;
     }
     function tick() {
       const g = G();
@@ -147,11 +225,11 @@
       const fb = g.status === 'feedback' && g.last;
       return `${top(g, `<span class="sg-elim">Eliminate <b>${g.elim}</b> di ${g.decoys}</span>`)}
         <div class="sg-sticky">${scoreBar(g, { turn: true })}
-          <div class="sg-banner" style="--tc:${esc(tm.color)}">${fb ? 'Riscontro' : `Tocca a <b>${esc(tm.name)}</b>: eliminate una parola che nessuno ha disegnato`}</div></div>
-        <div class="sg-grid ${fb ? 'locked' : ''}" role="list">${g.tiles.map((x) => {
+          <div class="sg-banner" style="--tc:${esc(tm.color)}">${fb ? 'Riscontro' : canTurn(g) ? `Tocca a <b>${esc(tm.name)}</b>: eliminate una parola che nessuno ha disegnato` : `Tocca a <b>${esc(tm.name)}</b>: aspettate la loro scelta`}</div></div>
+        <div class="sg-grid ${fb ? 'locked' : ''} ${!fb && !canTurn(g) ? 'waiting' : ''}" role="list">${g.tiles.map((x) => {
           const out = x.out;
           const cls = out ? `out ${out.correct ? 'ok' : 'bad'}` : '';
-          return `<button class="sg-tile ${cls} ${fb && g.last.tileId === x.id ? 'last' : ''}" data-tile="${esc(x.id)}" role="listitem" ${out || fb ? 'disabled' : ''} aria-label="${esc(x.word)}${out ? (out.correct ? ': esca eliminata' : ': parola disegnata') : ''}">
+          return `<button class="sg-tile ${cls} ${fb && g.last.tileId === x.id ? 'last' : ''}" data-tile="${esc(x.id)}" role="listitem" ${out || fb || !canTurn(g) ? 'disabled' : ''} aria-label="${esc(x.word)}${out ? (out.correct ? ': esca eliminata' : ': parola disegnata') : ''}">
             <span class="w">${esc(x.word)}</span>${out ? `<span class="res">${out.correct ? `${icon('check')} esca` : `${icon('x')} disegnata`}</span>` : ''}</button>`;
         }).join('')}</div>
         ${fb ? `<div class="sg-feedback-pad"></div>${feedbackSheet(g)}` : ''}`;
@@ -163,7 +241,8 @@
         <div class="sg-fb-word">“${esc(l.word)}”</div>
         <div class="sg-fb-msg">${l.correct ? 'Esatto! Era un’esca. +1 punto.' : 'Era una parola disegnata. −2 punti.'}</div>
         ${scoreBar(g)}
-        <button class="btn primary lg block" data-g="pass">${icon('chevronRight')} Passa il turno</button>
+        ${canTurn(g) ? `<button class="btn primary lg block" data-g="pass">${icon('chevronRight')} Passa il turno</button>`
+          : `<div class="sg-wait">${icon('clock')} In attesa che ${esc(team(l.teamId).name)} passi il turno</div>`}
         ${g.elim >= g.decoys ? '<div class="small muted">Era l\'ultima eliminazione del round.</div>' : `<div class="small muted">Poi tocca a ${esc(team(g.teams[1 - g.turnTeam]).name)}.</div>`}
       </div>`;
     }
@@ -185,7 +264,8 @@
           }).join('')}</ul>
           <h3>Le esche</h3>
           <div class="sg-decoys">${decoys.map((x) => `<span class="${x.out ? 'gone' : ''}">${esc(x.word)}</span>`).join('')}</div>
-          <button class="btn primary lg block" data-g="next">${last ? `${icon('trophy')} Vedi il risultato finale` : `${icon('chevronRight')} Round ${g.round + 1}: inizia ${esc(next.name)}`}</button>
+          ${inGame(g) ? `<button class="btn primary lg block" data-g="next">${last ? `${icon('trophy')} Vedi il risultato finale` : `${icon('chevronRight')} Round ${g.round + 1}: inizia ${esc(next.name)}`}</button>`
+          : `<div class="sg-wait">${icon('clock')} In attesa dei giocatori</div>`}
         </div>`;
     }
     function finalView(g) {
@@ -199,8 +279,8 @@
           ${scoreBar(g)}
           <table class="sg-table"><thead><tr><th>Round</th>${g.teams.map((id) => `<th>${esc(team(id).name)}</th>`).join('')}</tr></thead>
             <tbody>${g.history.map((h, i) => `<tr><td>${h.round}</td>${g.teams.map((id) => { const prev = i ? g.history[i - 1].scores[id] : 0; return `<td>${signed(h.scores[id] - prev)}</td>`; }).join('')}</tr>`).join('')}</tbody></table>
-          <button class="btn primary lg block" data-g="again">${icon('reset')} Nuova partita</button>
-          <button class="btn ghost block" data-g="close">Torna alla preparazione</button>
+          ${isHost() ? `<button class="btn primary lg block" data-g="again">${icon('reset')} Nuova partita</button>
+          <button class="btn ghost block" data-g="close">Torna alla preparazione</button>` : '<div class="sg-wait">Il master può avviare una nuova partita.</div>'}
         </div>`;
     }
 
@@ -256,16 +336,22 @@
       switch (b.dataset.g) {
         case 'start': return send({ type: 'gridStart' });
         case 'teams': return setTab('scores');
-        case 'show': shown = g.step; return render();
+        case 'show': shown = key(g); return render();
+        case 'peek': peek = key(g); return render();
+        case 'unpeek': peek = null; return render();
+        case 'invite': return ctx.showInvite && ctx.showInvite();
+        case 'force':
+          if (await confirmBox(`Far partire il timer per tutti? ${g.assign.length - g.seen.length} giocatori non hanno ancora confermato la parola.`, 'Avvia il timer', false)) send({ type: 'gridSeen', all: true });
+          return;
         case 'hide':
           // Prima si copre la parola, poi si avvisa il server: durante il passaggio non resta visibile
           shown = null;
-          hiding = g.step;
+          hiding = key(g);
           render();
           if (!(await send({ type: 'gridSeen' }))) { hiding = null; lastHtml = ''; render(); }
           return;
         case 'open':
-          if (await confirmBox('Aprire la griglia adesso? Il tempo per disegnare finisce per tutti.', 'Apri la griglia')) { opened = g.step; send({ type: 'gridOpen' }); }
+          if (await confirmBox('Aprire la griglia adesso? Il tempo per disegnare finisce per tutti.', 'Apri la griglia', false)) { opened = g.step; send({ type: 'gridOpen' }); }
           return;
         case 'pass': b.disabled = true; return send({ type: 'gridPass' });
         case 'next': b.disabled = true; return send({ type: 'gridNextRound' });
