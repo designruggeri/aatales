@@ -430,6 +430,33 @@ export class Engine {
     return this.claimView(id);
   }
 
+  /**
+   * Vincita verificata a vista dal conduttore, per cartelle non registrate (es. cartelle generiche).
+   * Il programma non può controllare numeri e righe: controlla solo che la categoria abbia ancora premi.
+   * Poi segue la stessa conferma delle altre (pari merito compresi).
+   */
+  addManualClaim(gameId: number, input: { category: string; winnerName?: string; label?: string }): ClaimView {
+    const g = this.game(gameId);
+    if (g.status !== 'active') throw new GameError('La partita non è in corso');
+    const check = this.openCheck(gameId);
+    if (!check) throw new GameError('Premi prima "Vincita dichiarata / Pausa"');
+    if (!isCategory(input.category)) throw new GameError('Scegli la categoria');
+    const cat = this.categoryCounts(gameId).find((c) => c.category === input.category)!;
+    if (!cat.total) throw new GameError(`${CATEGORY_LABEL[input.category]} non è in palio in questa partita`);
+    if (!cat.remaining) throw new GameError(`Categoria ${CATEGORY_LABEL[input.category].toLowerCase()} esaurita`);
+    const label = (input.label ?? '').trim().slice(0, 40);
+    const name = (input.winnerName ?? '').trim().slice(0, 60) || null;
+    const id = Number(
+      this.db
+        .prepare(
+          "INSERT INTO claims(game_id,check_id,draw_idx,card_id,card_code,category,row,winner_name,status,reason,created_at) VALUES(?,?,?,NULL,?,?,NULL,?,'valid',?,?)",
+        )
+        .run(gameId, check.id, check.draw_idx, label, input.category, name, 'Verificata a vista dal conduttore (cartella non registrata)', this.now())
+        .lastInsertRowid,
+    );
+    return this.claimView(id);
+  }
+
   removeClaim(claimId: number): void {
     const c = this.db.prepare('SELECT * FROM claims WHERE id=?').get(claimId) as Record<string, unknown> | undefined;
     if (!c) throw new GameError('Dichiarazione inesistente');
@@ -449,7 +476,7 @@ export class Engine {
     const rules = this.rules(g);
     const claims = this.db
       .prepare("SELECT * FROM claims WHERE check_id=? AND status='valid' ORDER BY id")
-      .all(check.id) as { id: number; card_id: number; category: Category; row: number | null; card_code: string }[];
+      .all(check.id) as { id: number; card_id: number | null; category: Category; row: number | null; card_code: string }[];
     if (!claims.length) throw new GameError('Nessuna dichiarazione valida da confermare');
     if (rules.oneWinPerRow) {
       const seen = new Set<string>();
@@ -466,6 +493,7 @@ export class Engine {
       if (!group.length) continue;
       // Ricontrolla la validità al momento della conferma (un annullamento o un'altra conferma può averla cambiata).
       for (const c of group) {
+        if (c.card_id == null) continue; // verificata a vista dal conduttore
         const rep = this.evaluate(gameId, c.card_code, check.draw_idx);
         const ok = c.row == null ? rep.tombola.qualifies : rep.rows[c.row - 1].qualifies === category;
         if (!ok) throw new GameError(`La dichiarazione di ${c.card_code} non è più valida: rimuovila`);
@@ -512,12 +540,12 @@ export class Engine {
 
   private award(gameId: number, claimId: number, rules: GameRules, chosenPrize?: number, reserve = false): number {
     const c = this.db.prepare('SELECT * FROM claims WHERE id=?').get(claimId) as {
-      id: number; card_id: number; category: Category; row: number | null; winner_name: string | null; draw_idx: number;
+      id: number; card_id: number | null; category: Category; row: number | null; winner_name: string | null; draw_idx: number;
     };
-    if (rules.oneWinPerRow && c.row != null && this.rowLocks(gameId, c.card_id).has(c.row)) {
+    if (rules.oneWinPerRow && c.card_id != null && c.row != null && this.rowLocks(gameId, c.card_id).has(c.row)) {
       throw new GameError('Riga già premiata (una vincita per riga)');
     }
-    if (c.category === 'tombola' && this.hasTombola(gameId, c.card_id)) throw new GameError('Cartella già premiata per la tombola');
+    if (c.category === 'tombola' && c.card_id != null && this.hasTombola(gameId, c.card_id)) throw new GameError('Cartella già premiata per la tombola');
     const prizeId = this.pickPrize(gameId, c.category, rules, chosenPrize, reserve);
     const id = Number(
       this.db
@@ -595,7 +623,7 @@ export class Engine {
 
   private requireAward(awardId: number) {
     const a = this.db.prepare('SELECT * FROM awards WHERE id=?').get(awardId) as
-      | { id: number; game_id: number; status: string; category: Category; prize_id: number; card_id: number; row: number | null; draw_idx: number }
+      | { id: number; game_id: number; status: string; category: Category; prize_id: number; card_id: number | null; claim_id: number; row: number | null; draw_idx: number }
       | undefined;
     if (!a) throw new GameError('Vincita inesistente');
     if (a.status === 'annulled') throw new GameError('Vincita annullata');
@@ -720,11 +748,15 @@ export class Engine {
 
   annulImpact(awardId: number): string[] {
     const a = this.requireAward(awardId);
-    const code = (this.db.prepare('SELECT code FROM cards WHERE id=?').get(a.card_id) as { code: string }).code;
     const prize = this.db.prepare('SELECT title FROM prizes WHERE id=?').get(a.prize_id) as { title: string };
     const out = [`Torna disponibile 1 × "${prize.title}" (${CATEGORY_LABEL[a.category].toLowerCase()})`];
-    if (a.row != null) out.push(`La riga ${a.row} di ${code} torna libera per le prossime vincite`);
-    else out.push(`${code} potrà di nuovo vincere la tombola`);
+    if (a.card_id == null) {
+      out.push('Vincita verificata a vista: non c\'è nessuna riga registrata da sbloccare');
+    } else {
+      const code = (this.db.prepare('SELECT code FROM cards WHERE id=?').get(a.card_id) as { code: string }).code;
+      if (a.row != null) out.push(`La riga ${a.row} di ${code} torna libera per le prossime vincite`);
+      else out.push(`${code} potrà di nuovo vincere la tombola`);
+    }
     if (a.status === 'revealed') out.push('Il premio era già stato rivelato al pubblico: ricordati di ritirarlo');
     const later = this.db
       .prepare("SELECT COUNT(*) AS c FROM awards WHERE game_id=? AND id>? AND status!='annulled'")
@@ -784,8 +816,8 @@ export class Engine {
   private publicAward(awardId: number): (PublicAward & { prizeId: number; status: string; prizeTitle: string; prizeVisible: boolean; prizeDescription: string; hasImage: boolean }) | null {
     const r = this.db
       .prepare(
-        `SELECT a.*, c.code, p.title, p.description, p.visible, p.image_path FROM awards a
-         JOIN cards c ON c.id=a.card_id JOIN prizes p ON p.id=a.prize_id WHERE a.id=?`,
+        `SELECT a.*, COALESCE(c.code, (SELECT cl.card_code FROM claims cl WHERE cl.id=a.claim_id), '') AS code, (a.card_id IS NULL) AS manual, p.title, p.description, p.visible, p.image_path FROM awards a
+         LEFT JOIN cards c ON c.id=a.card_id JOIN prizes p ON p.id=a.prize_id WHERE a.id=?`,
       )
       .get(awardId) as Record<string, unknown> | undefined;
     if (!r) return null;
@@ -795,6 +827,7 @@ export class Engine {
       cardCode: String(r.code),
       row: r.row == null ? null : Number(r.row),
       winnerName: (r.winner_name as string) ?? null,
+      manual: !!r.manual,
       prizeId: Number(r.prize_id),
       status: String(r.status),
       prizeTitle: String(r.title),
@@ -839,7 +872,7 @@ export class Engine {
     if ((s.type === 'winner' || s.type === 'gift') && s.awardId) {
       const a = this.publicAward(s.awardId);
       if (a && a.status !== 'annulled') {
-        award = { awardId: a.awardId, category: a.category, cardCode: a.cardCode, row: a.row, winnerName: a.winnerName };
+        award = { awardId: a.awardId, category: a.category, cardCode: a.cardCode, row: a.row, winnerName: a.winnerName, manual: a.manual };
         if (s.type === 'gift' && a.status === 'revealed') {
           prize = a.prizeVisible
             ? { title: a.prizeTitle, description: a.prizeDescription, imageUrl: a.hasImage ? `/api/public/award/${a.awardId}/image` : null }
@@ -852,7 +885,7 @@ export class Engine {
       winners = (this.db.prepare("SELECT id FROM awards WHERE game_id=? AND status!='annulled' ORDER BY id").all(id) as { id: number }[]).map((r) => {
         const a = this.publicAward(r.id)!;
         return {
-          awardId: a.awardId, category: a.category, cardCode: a.cardCode, row: a.row, winnerName: a.winnerName,
+          awardId: a.awardId, category: a.category, cardCode: a.cardCode, row: a.row, winnerName: a.winnerName, manual: a.manual,
           prizeTitle: a.status === 'revealed' && a.prizeVisible ? a.prizeTitle : null,
         };
       });
@@ -909,7 +942,7 @@ export class Engine {
       .prepare('SELECT * FROM prizes WHERE game_id=? AND reserve=0 AND quantity>0 ORDER BY sort_order, id')
       .all(gameId) as { id: number; title: string; category: Category; quantity: number; image_path: string | null }[];
     const wonSt = this.db.prepare(
-      "SELECT c.code, a.row, a.winner_name FROM awards a JOIN cards c ON c.id=a.card_id WHERE a.prize_id=? AND a.status!='annulled' ORDER BY a.id",
+      "SELECT COALESCE(c.code, (SELECT cl.card_code FROM claims cl WHERE cl.id=a.claim_id), '') AS code, (a.card_id IS NULL) AS manual, a.row, a.winner_name FROM awards a LEFT JOIN cards c ON c.id=a.card_id WHERE a.prize_id=? AND a.status!='annulled' ORDER BY a.id",
     );
     const items = prizes.map((p) => ({
       prizeId: p.id,
@@ -917,10 +950,11 @@ export class Engine {
       category: p.category,
       quantity: p.quantity,
       hasImage: !!p.image_path,
-      won: (wonSt.all(p.id) as { code: string; row: number | null; winner_name: string | null }[]).map((w) => ({
+      won: (wonSt.all(p.id) as { code: string; row: number | null; winner_name: string | null; manual: number }[]).map((w) => ({
         cardCode: w.code,
         row: w.row,
         winnerName: w.winner_name,
+        manual: !!w.manual,
       })),
       next: false,
     }));
@@ -944,13 +978,14 @@ export class Engine {
       reason: String(r.reason),
       winnerName: (r.winner_name as string) ?? null,
       drawIdx: Number(r.draw_idx),
+      manual: r.card_id == null && r.status !== 'rejected',
     };
   }
 
   awards(gameId: number): AwardView[] {
     return (this.db
       .prepare(
-        `SELECT a.*, c.code, p.title FROM awards a JOIN cards c ON c.id=a.card_id JOIN prizes p ON p.id=a.prize_id
+        `SELECT a.*, COALESCE(c.code, (SELECT cl.card_code FROM claims cl WHERE cl.id=a.claim_id), '') AS code, (a.card_id IS NULL) AS manual, p.title FROM awards a LEFT JOIN cards c ON c.id=a.card_id JOIN prizes p ON p.id=a.prize_id
          WHERE a.game_id=? ORDER BY a.id`,
       )
       .all(gameId) as Record<string, unknown>[]).map((r) => ({
@@ -959,6 +994,7 @@ export class Engine {
       cardCode: String(r.code),
       row: r.row == null ? null : Number(r.row),
       winnerName: (r.winner_name as string) ?? null,
+      manual: !!r.manual,
       prizeId: Number(r.prize_id),
       prizeTitle: String(r.title),
       reserve: !!r.reserve,

@@ -97,3 +97,11 @@ button.pb-row:disabled { opacity: .5; }
 .ctl-board li.won .pb-cat { color: #8a8f88; }
 .ctl-board li.won small { color: #8a8f88; text-transform: none; font-weight: 400; }
 .ctl-board li.showing .pb-row { border-color: var(--gold); background: #fff6d6; }
+
+.manual { margin-top: 14px; border: 2px dashed var(--line); border-radius: 14px; padding: 4px 12px 12px; }
+.manual summary { min-height: 48px; display: flex; align-items: center; font-weight: 900; color: var(--busa-deep); cursor: pointer; }
+.manual[open] { display: flex; flex-direction: column; gap: 8px; }
+.manual .hint.left { text-align: left; font-weight: 400; }
+.manual-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.manual-cats .btn { min-height: 48px; flex: 1 1 30%; }
+.manual > .btn { min-height: 52px; }

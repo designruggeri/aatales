@@ -460,6 +460,75 @@ describe('premi, display e persistenza', () => {
     expect(t.engine.publicState().stage.type).toBe('active');
   });
 
+  it('vincita a vista senza cartella registrata: premio assegnato, pari merito rispettato, nessun blocco di righe', () => {
+    const t = setup({ prizes: [['Ambo unico', 'ambo', 1], ['Terno', 'terno', 1], ['Tombola', 'tombola', 1]] });
+    t.start();
+    t.drawNumber(1);
+    t.drawNumber(12);
+    t.call(() => t.engine.openClaimCheck(t.gameId));
+    // Prima del conteggio delle categorie: una categoria non in palio viene rifiutata.
+    expect(t.call(() => t.engine.addManualClaim(t.gameId, { category: 'cinquina' })).error).toMatch(/non è in palio/);
+    const m = t.call(() => t.engine.addManualClaim(t.gameId, { category: 'ambo', winnerName: 'Giulia', label: 'cartella gialla' }));
+    expect(m.ok).toBe(true);
+    expect(m.result).toMatchObject({ status: 'valid', manual: true, cardCode: 'cartella gialla', row: null });
+    // Una cartella registrata dichiara lo stesso ambo: 2 dichiarazioni, 1 premio → pari merito, nessuna precedenza.
+    const coded = t.call(() => t.engine.addClaim(t.gameId, { code: 'T0001', category: 'ambo', row: 1 })).result as { id: number };
+    const conf = t.call(() => t.engine.confirmClaims(t.gameId)).result as { awards: number[]; ties: number[] };
+    expect(conf.awards).toHaveLength(0);
+    expect(conf.ties).toHaveLength(1);
+    const manualId = (m.result as { id: number }).id;
+    t.call(() => t.engine.resolveTie(conf.ties[0], { method: 'manuale', winners: [manualId], reason: 'Spareggio a voce in sala' }));
+    const a = t.engine.awards(t.gameId)[0];
+    expect(a).toMatchObject({ manual: true, cardCode: 'cartella gialla', winnerName: 'Giulia', category: 'ambo' });
+    // La cartella registrata ha perso lo spareggio: la sua riga resta libera.
+    expect(t.engine.evaluate(t.gameId, 'T0001').rows[0].lockedBy).toBeNull();
+    expect(coded.id).toBeGreaterThan(0);
+    // Sul tabellone: niente codice inventato.
+    t.call(() => t.engine.announce(a.id));
+    expect(t.engine.publicState().stage.award).toMatchObject({ manual: true, cardCode: 'cartella gialla', winnerName: 'Giulia' });
+    expect(t.engine.controlState().prizeBoard.find((p) => p.category === 'ambo')!.won[0]).toMatchObject({ manual: true, winnerName: 'Giulia' });
+    // Categoria esaurita.
+    expect(t.call(() => t.engine.addManualClaim(t.gameId, { category: 'ambo' })).error).toMatch(/esaurita/);
+    // Annullamento: il premio torna disponibile.
+    expect(t.engine.annulImpact(a.id).join()).toMatch(/a vista/);
+    t.call(() => t.engine.annulAward(a.id, 'Numeri letti male'));
+    expect(t.engine.categoryCounts(t.gameId).find((c) => c.category === 'ambo')!.remaining).toBe(1);
+    // Archivio: indicata come vincita a vista.
+    expect(t.admin.winnersArchive()[0].code).toBe('a vista cartella gialla');
+  });
+
+  it('migrazione: un database della prima versione accetta le vincite a vista e conserva le vincite esistenti', async () => {
+    const { DatabaseSync } = await import('node:sqlite');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tombola-mig-'));
+    const file = path.join(dir, 'db.sqlite');
+    const t = setup({ file });
+    t.start();
+    t.drawNumber(1);
+    t.drawNumber(12);
+    t.call(() => t.engine.openClaimCheck(t.gameId));
+    t.call(() => t.engine.addClaim(t.gameId, { code: 'T0001', category: 'ambo', row: 1 }));
+    t.call(() => t.engine.confirmClaims(t.gameId));
+    t.db.close();
+    // Riporta la tabella awards allo schema 1 (card_id obbligatorio).
+    const raw = new DatabaseSync(file);
+    raw.exec(`PRAGMA foreign_keys=OFF;
+      CREATE TABLE awards_old AS SELECT * FROM awards; DROP TABLE awards;
+      CREATE TABLE awards (id INTEGER PRIMARY KEY, game_id INTEGER NOT NULL, claim_id INTEGER NOT NULL, card_id INTEGER NOT NULL REFERENCES cards(id),
+        row INTEGER, category TEXT NOT NULL, prize_id INTEGER NOT NULL, reserve INTEGER NOT NULL DEFAULT 0, winner_name TEXT, draw_idx INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'assigned', created_at INTEGER NOT NULL, revealed_at INTEGER, annulled_at INTEGER, annul_reason TEXT);
+      INSERT INTO awards SELECT * FROM awards_old; DROP TABLE awards_old;
+      UPDATE meta SET value='1' WHERE key='schema_version';`);
+    raw.close();
+    const db = openDb(file);
+    const col = (db.prepare('PRAGMA table_info(awards)').all() as { name: string; notnull: number }[]).find((c) => c.name === 'card_id')!;
+    expect(col.notnull).toBe(0);
+    expect((db.prepare("SELECT value FROM meta WHERE key='schema_version'").get() as { value: string }).value).toBe('2');
+    const e = new Engine(db);
+    expect(e.awards(t.gameId)).toHaveLength(1);
+    expect(e.awards(t.gameId)[0]).toMatchObject({ cardCode: 'T0001', manual: false });
+    db.close();
+  });
+
   it('prova: la partita di test si azzera, quella reale no', () => {
     const t = setup();
     t.start();

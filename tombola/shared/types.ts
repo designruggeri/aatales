@@ -67,9 +67,12 @@ export type SpecialEvent = 'none' | 'clacson' | 'camioncino';
 export interface PublicAward {
   awardId: number;
   category: Category;
+  /** Codice della cartella; per le vincite a vista è la descrizione facoltativa scritta dal conduttore. */
   cardCode: string;
   row: number | null;
   winnerName: string | null;
+  /** Vincita verificata a vista (cartella non registrata). */
+  manual: boolean;
 }
 export interface PublicPrize {
   title: string;
@@ -137,6 +140,7 @@ export interface ClaimView {
   reason: string;
   winnerName: string | null;
   drawIdx: number;
+  manual: boolean;
 }
 export interface TieGroupView {
   id: number;
@@ -153,6 +157,7 @@ export interface AwardView {
   cardCode: string;
   row: number | null;
   winnerName: string | null;
+  manual: boolean;
   prizeId: number;
   prizeTitle: string;
   reserve: boolean;
@@ -183,7 +188,7 @@ export interface PrizeBoardItem {
   quantity: number;
   hasImage: boolean;
   /** Vincite già assegnate (non annullate) con questo premio. */
-  won: { cardCode: string; row: number | null; winnerName: string | null }[];
+  won: { cardCode: string; row: number | null; winnerName: string | null; manual: boolean }[];
   /** Con l'assegnazione prestabilita: è il premio che andrà alla prossima vincita della categoria. */
   next: boolean;
 }

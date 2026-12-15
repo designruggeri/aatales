@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -138,7 +138,7 @@ CREATE TABLE IF NOT EXISTS awards (
   id INTEGER PRIMARY KEY,
   game_id INTEGER NOT NULL REFERENCES games(id),
   claim_id INTEGER NOT NULL REFERENCES claims(id),
-  card_id INTEGER NOT NULL REFERENCES cards(id),
+  card_id INTEGER REFERENCES cards(id),           -- NULL = vincita verificata a vista (cartella non registrata)
   row INTEGER,
   category TEXT NOT NULL,
   prize_id INTEGER NOT NULL REFERENCES prizes(id),
@@ -211,6 +211,7 @@ export function openDb(file: string): DB {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   db.exec(SCHEMA);
+  migrate(db);
   const v = db.prepare("SELECT value FROM meta WHERE key='schema_version'").get() as { value: string } | undefined;
   if (!v) db.prepare("INSERT INTO meta(key,value) VALUES('schema_version',?)").run(String(SCHEMA_VERSION));
   else if (Number(v.value) > SCHEMA_VERSION) {
@@ -225,6 +226,53 @@ export function openDb(file: string): DB {
     for (let n = 1; n <= 90; n++) ins.run(n);
   }
   return db;
+}
+
+/**
+ * Schema 2: awards.card_id diventa facoltativo (vincite verificate a vista con cartelle non registrate).
+ * SQLite non modifica i vincoli di una colonna: la tabella viene ricreata copiando tutte le righe.
+ */
+function migrate(db: DB): void {
+  const cols = db.prepare('PRAGMA table_info(awards)').all() as { name: string; notnull: number }[];
+  const cardCol = cols.find((c) => c.name === 'card_id');
+  if (cardCol?.notnull) {
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.exec(`
+        CREATE TABLE awards_v2 (
+          id INTEGER PRIMARY KEY,
+          game_id INTEGER NOT NULL REFERENCES games(id),
+          claim_id INTEGER NOT NULL REFERENCES claims(id),
+          card_id INTEGER REFERENCES cards(id),
+          row INTEGER,
+          category TEXT NOT NULL,
+          prize_id INTEGER NOT NULL REFERENCES prizes(id),
+          reserve INTEGER NOT NULL DEFAULT 0,
+          winner_name TEXT,
+          draw_idx INTEGER NOT NULL,
+          status TEXT NOT NULL DEFAULT 'assigned',
+          created_at INTEGER NOT NULL,
+          revealed_at INTEGER,
+          annulled_at INTEGER,
+          annul_reason TEXT
+        );
+        INSERT INTO awards_v2 (id,game_id,claim_id,card_id,row,category,prize_id,reserve,winner_name,draw_idx,status,created_at,revealed_at,annulled_at,annul_reason)
+          SELECT id,game_id,claim_id,card_id,row,category,prize_id,reserve,winner_name,draw_idx,status,created_at,revealed_at,annulled_at,annul_reason FROM awards;
+        DROP TABLE awards;
+        ALTER TABLE awards_v2 RENAME TO awards;
+        CREATE INDEX IF NOT EXISTS awards_game ON awards(game_id, status);
+      `);
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON');
+    }
+  }
+  const v = db.prepare("SELECT value FROM meta WHERE key='schema_version'").get() as { value: string } | undefined;
+  if (v && Number(v.value) < SCHEMA_VERSION) db.prepare("UPDATE meta SET value=? WHERE key='schema_version'").run(String(SCHEMA_VERSION));
 }
 
 /** Esegue fn in una transazione IMMEDIATE: tutto o niente. */

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, sendCommand, useLive, useNow, type CommandResponse } from '../lib/live';
 import { CardGrid, useConfirm, useToasts } from '../lib/ui';
 import { CATEGORY_LABEL, CATEGORY_PLURAL, rulesSummary, type AwardView, type Category, type ClaimView, type ControlState, type TieGroupView, type VerifyReport } from '../../../shared/types';
+import { cardLabel } from '../lib/awardText';
 import './control.css';
 
 const TOKEN_KEY = 'tb_control_token';
@@ -353,6 +354,8 @@ function CheckPanel(props: { s: ControlState; run: Run; busy: string | null; onl
         </div>
       )}
 
+      <ManualClaim s={s} run={run} disabled={disabled} confirm={confirm} />
+
       {check.claims.length > 0 && (
         <>
           <h3>Dichiarazioni su questo numero</h3>
@@ -360,7 +363,7 @@ function CheckPanel(props: { s: ControlState; run: Run; busy: string | null; onl
             {check.claims.map((c) => (
               <li key={c.id} className={c.status}>
                 <span>
-                  <b>{c.cardCode}</b> · {CATEGORY_LABEL[c.category]}
+                  <b>{cardLabel(c)}</b> · {CATEGORY_LABEL[c.category]}
                   {c.row ? ` riga ${c.row}` : ''}
                   {c.winnerName ? ` · ${c.winnerName}` : ''}
                   <br />
@@ -401,7 +404,7 @@ function CheckPanel(props: { s: ControlState; run: Run; busy: string | null; onl
               title: `Confermare ${valid.length} vincit${valid.length === 1 ? 'a' : 'e'}?`,
               body: (
                 <>
-                  <ul>{valid.map((c) => <li key={c.id}>{c.cardCode} · {CATEGORY_LABEL[c.category]}{c.row ? ` riga ${c.row}` : ''}</li>)}</ul>
+                  <ul>{valid.map((c) => <li key={c.id}>{cardLabel(c)}{c.winnerName ? ` (${c.winnerName})` : ''} · {CATEGORY_LABEL[c.category]}{c.row ? ` riga ${c.row}` : ''}</li>)}</ul>
                   <p>Se i premi non bastano si apre il pari merito: nessuna precedenza a chi è stato inserito per primo.</p>
                 </>
               ),
@@ -427,6 +430,58 @@ function CheckPanel(props: { s: ControlState; run: Run; busy: string | null; onl
         </button>
       </div>
     </div>
+  );
+}
+
+/** Cartella non registrata (es. cartelle generiche): il conduttore verifica a vista e registra la vincita. */
+function ManualClaim({ s, run, disabled, confirm }: { s: ControlState; run: Run; disabled: boolean; confirm: Confirm }) {
+  const open = s.categories.filter((c) => c.remaining > 0);
+  const [category, setCategory] = useState<Category | ''>('');
+  const [name, setName] = useState('');
+  const [label, setLabel] = useState('');
+  return (
+    <details className="manual">
+      <summary>Cartella senza codice (verifica a vista)</summary>
+      <p className="hint left">
+        Per cartelle non registrate, per esempio generiche: controlla tu i numeri sul tabellone. Il programma non può verificare la riga né bloccarla; controlla solo che ci siano ancora premi.
+      </p>
+      <div className="manual-cats" role="radiogroup" aria-label="Categoria">
+        {open.map((c) => (
+          <button key={c.category} type="button" className={`btn small ${category === c.category ? '' : 'secondary'}`} aria-pressed={category === c.category} onClick={() => setCategory(c.category)}>
+            {CATEGORY_LABEL[c.category]}
+          </button>
+        ))}
+        {!open.length && <span className="hint">Nessun premio rimasto.</span>}
+      </div>
+      <input className="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome del vincitore" maxLength={60} />
+      <input className="name" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Nota facoltativa, es. cartella gialla, riga 2" maxLength={40} />
+      <button
+        className="btn"
+        disabled={disabled || !category}
+        onClick={async () => {
+          if (!category) return;
+          const ok = await confirm({
+            title: `Registrare ${CATEGORY_LABEL[category].toLowerCase()} a vista?`,
+            body: (
+              <p>
+                {name ? <b>{name}</b> : 'Vincitore senza nome'}
+                {label ? ` · ${label}` : ''}. Hai controllato la cartella con i numeri estratti? Dopo la registrazione serve comunque <b>Conferma vincita</b>.
+              </p>
+            ),
+            confirmLabel: 'Registra',
+          });
+          if (ok === null) return;
+          const r = await run('addManualClaim', { category, winnerName: name, label });
+          if (r?.ok) {
+            setCategory('');
+            setName('');
+            setLabel('');
+          }
+        }}
+      >
+        Aggiungi vincita a vista
+      </button>
+    </details>
   );
 }
 
@@ -470,7 +525,7 @@ function TieResolver({ tie, s, run, disabled, confirm }: { tie: TieGroupView; s:
                 checked={sel.includes(c.id)}
                 onChange={(e) => setSel((x) => (e.target.checked ? [...x, c.id] : x.filter((i) => i !== c.id)))}
               />
-              {c.cardCode} {c.row ? `riga ${c.row}` : ''} {c.winnerName ?? ''}
+              {cardLabel(c)} {c.row ? `riga ${c.row}` : ''} {c.winnerName ?? ''}
             </label>
           ))}
           <button
@@ -479,7 +534,7 @@ function TieResolver({ tie, s, run, disabled, confirm }: { tie: TieGroupView; s:
             onClick={async () => {
               const reason = await confirm({
                 title: 'Esito dello spareggio',
-                body: `Vince: ${claims.filter((c) => sel.includes(c.id)).map((c) => c.cardCode).join(', ')}`,
+                body: `Vince: ${claims.filter((c) => sel.includes(c.id)).map((c) => [cardLabel(c), c.winnerName].filter(Boolean).join(' ')).join(', ')}`,
                 input: { label: 'Motivo / procedura usata (obbligatorio)', minLength: 5, placeholder: 'Es. spareggio con estrazione di un numero a voce' },
                 confirmLabel: 'Registra esito',
               });
@@ -513,7 +568,7 @@ function AnnouncePanel({ s, run, busy, online }: { s: ControlState; run: Run; bu
       <h3>{s.stageType === 'winner' ? 'Annuncio del vincitore' : 'Premio rivelato'}</h3>
       {a && (
         <p>
-          <b>{CATEGORY_LABEL[a.category]}</b> · {a.cardCode}
+          <b>{CATEGORY_LABEL[a.category]}</b> · {cardLabel(a)}
           {a.row ? ` riga ${a.row}` : ''} {a.winnerName ? `· ${a.winnerName}` : ''}
           <br />
           Premio: <b>{a.prizeTitle}</b>
@@ -561,7 +616,7 @@ function AwardsList({ s, run, busy, online, token, confirm }: { s: ControlState;
       return;
     }
     const reason = await confirm({
-      title: `Annullare la vincita di ${a.cardCode}?`,
+      title: `Annullare la vincita di ${a.winnerName || cardLabel(a)}?`,
       body: <ul>{impact.map((i) => <li key={i}>{i}</li>)}</ul>,
       input: { label: 'Motivo (resta nel registro)', minLength: 5 },
       danger: true,
@@ -582,7 +637,7 @@ function AwardsList({ s, run, busy, online, token, confirm }: { s: ControlState;
         {list.map((a) => (
           <li key={a.id} className={a.status}>
             <span>
-              <b>{CATEGORY_LABEL[a.category]}</b> {a.cardCode}
+              <b>{CATEGORY_LABEL[a.category]}</b> {cardLabel(a)}
               {a.row ? ` r${a.row}` : ''} {a.winnerName ? `· ${a.winnerName}` : ''}
               <br />
               <small>
@@ -639,7 +694,7 @@ function PrizeBoard({ s, run, busy, online, confirm }: { s: ControlState; run: R
                   <span className="pb-title">
                     {p.title}
                     <small>
-                      vinto da {won.cardCode}
+                      vinto da {cardLabel(won)}
                       {won.row ? ` r${won.row}` : ''}
                       {won.winnerName ? ` · ${won.winnerName}` : ''}
                     </small>

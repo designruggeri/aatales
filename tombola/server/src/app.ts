@@ -250,6 +250,7 @@ export function createTombolaServer(opts: ServerOptions) {
       draw: () => engine.draw(gid(), Number(p.expectedCount)),
       openCheck: () => engine.openClaimCheck(gid()),
       addClaim: () => engine.addClaim(gid(), { code: String(p.code ?? ''), category: String(p.category), row: p.row as number, winnerName: p.winnerName as string }),
+      addManualClaim: () => engine.addManualClaim(gid(), { category: String(p.category), winnerName: p.winnerName as string, label: p.label as string }),
       removeClaim: () => engine.removeClaim(Number(p.claimId)),
       confirm: () => engine.confirmClaims(gid(), (p.prizeChoices as Record<string, number>) ?? {}),
       resolveTie: () => engine.resolveTie(Number(p.tieId), p as never),

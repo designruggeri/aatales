@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLive } from '../lib/live';
 import { GiftBox, Holly, Truck } from '../lib/decor';
 import { CATEGORY_LABEL, CATEGORY_PLURAL, type Category, type PublicState } from '../../../shared/types';
+import { publicWho } from '../lib/awardText';
 import { audioReady, numberToItalian, playFile, setVolume, sfx, speak, unlockAudio } from './sounds';
 import './display.css';
 
@@ -268,15 +269,19 @@ function SidePanel({ pub, anims, drawAnim, christmas }: { pub: PublicState; anim
         {corner}
         <h2 className="win-title">{CATEGORY_LABEL[a.category]}!</h2>
         {a.winnerName && <div className="ribbon">{a.winnerName}</div>}
-        <div className="win-card">
-          Cartella <b>{a.cardCode}</b>
-          {a.row ? (
-            <>
-              {' '}
-              · Riga <b>{a.row}</b>
-            </>
-          ) : null}
-        </div>
+        {a.manual ? (
+          a.cardCode && <div className="win-card">{a.cardCode}</div>
+        ) : (
+          <div className="win-card">
+            Cartella <b>{a.cardCode}</b>
+            {a.row ? (
+              <>
+                {' '}
+                · Riga <b>{a.row}</b>
+              </>
+            ) : null}
+          </div>
+        )}
         <div className="win-truck">
           <Truck width={300} christmas={christmas} />
         </div>
@@ -291,8 +296,7 @@ function SidePanel({ pub, anims, drawAnim, christmas }: { pub: PublicState; anim
         {corner}
         <h2 className="panel-title">Il tuo premio!</h2>
         <p className="gift-who">
-          {CATEGORY_LABEL[s.award.category]} · {s.award.winnerName ? `${s.award.winnerName} · ` : ''}
-          {s.award.cardCode}
+          {[CATEGORY_LABEL[s.award.category], publicWho({ ...s.award, row: null })].filter(Boolean).join(' · ')}
         </p>
         <div className={`gift-stage ${open ? 'is-open' : 'is-closed'}`}>
           {open && s.prize?.imageUrl ? (
@@ -426,9 +430,7 @@ function FinalSummary({ pub }: { pub: PublicState }) {
             <li key={x.awardId}>
               <b>{CATEGORY_LABEL[x.category]}</b>
               <span>
-                {x.winnerName ? `${x.winnerName} · ` : ''}
-                {x.cardCode}
-                {x.row ? ` · riga ${x.row}` : ''}
+                {publicWho(x)}
               </span>
               <em>{x.prizeTitle ?? 'premio da rivelare'}</em>
             </li>

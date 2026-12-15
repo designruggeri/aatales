@@ -122,6 +122,28 @@ test('serata completa: estrazione, verifica, vincita e regalo', async ({ browser
   await expect(dp.getByText('Ultimo numero estratto')).toBeVisible();
   await expect(dp.locator('.prize-row', { hasText: 'Ambi' })).toContainText('finiti');
 
+  // Cartella senza codice: vincita verificata a vista
+  await drawForced(pp, 30);
+  await pp.getByRole('button', { name: 'Vincita dichiarata / Pausa' }).click();
+  await pp.locator('.manual summary').click();
+  await pp.locator('.manual').getByRole('button', { name: 'Tombola', exact: true }).click();
+  await pp.getByPlaceholder('Nome del vincitore').fill('Giulia Bianchi');
+  await pp.getByPlaceholder('Nota facoltativa, es. cartella gialla, riga 2').fill('cartella gialla');
+  await pp.getByRole('button', { name: 'Aggiungi vincita a vista' }).click();
+  await pp.locator('.modal').getByRole('button', { name: 'Registra' }).click();
+  await expect(pp.locator('.claims li.valid')).toContainText('a vista · cartella gialla');
+  await shot(pp, 'tel-a-vista');
+  await pp.getByRole('button', { name: /Conferma vincita/ }).click();
+  await pp.locator('.modal').getByRole('button', { name: 'Conferma vincita' }).click();
+  await pp.getByRole('button', { name: 'Annuncia' }).click();
+  await expect(dp.locator('.win-title')).toHaveText(/Tombola!/i);
+  await expect(dp.locator('.ribbon')).toHaveText('Giulia Bianchi');
+  await expect(dp.locator('.win-card')).toHaveText('cartella gialla');
+  await shot(dp, 'disp-a-vista');
+  await pp.getByRole('button', { name: 'Rivela premio', exact: true }).click();
+  await expect(dp.locator('.prize-title')).toHaveText('Weekend', { timeout: 6000 });
+  await pp.getByRole('button', { name: 'Riprendi' }).click();
+
   // Il display non può comandare: nessun pulsante di gioco e API protette
   const res = await dp.request.post('/api/control/command', { data: { commandId: 'display-tenta-12345', type: 'draw', payload: { expectedCount: 2 } } });
   expect(res.status()).toBe(401);

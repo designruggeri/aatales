@@ -489,10 +489,14 @@ export class Admin {
   winnersArchive(opts: { includeTest?: boolean } = {}) {
     return this.db
       .prepare(
-        `SELECT e.name AS event, g.name AS game, g.is_test AS test, a.id, a.category, c.code, a.row, a.winner_name,
+        `SELECT e.name AS event, g.name AS game, g.is_test AS test, a.id, a.category,
+                CASE WHEN a.card_id IS NULL
+                  THEN TRIM('a vista ' || COALESCE((SELECT cl.card_code FROM claims cl WHERE cl.id=a.claim_id), ''))
+                  ELSE c.code END AS code,
+                a.row, a.winner_name,
                 p.title AS prize, a.reserve, a.status, a.draw_idx, a.created_at, a.revealed_at, a.annul_reason
          FROM awards a JOIN games g ON g.id=a.game_id JOIN events e ON e.id=g.event_id
-         JOIN cards c ON c.id=a.card_id JOIN prizes p ON p.id=a.prize_id
+         LEFT JOIN cards c ON c.id=a.card_id JOIN prizes p ON p.id=a.prize_id
          ${opts.includeTest ? '' : 'WHERE g.is_test=0'}
          ORDER BY a.created_at`,
       )
