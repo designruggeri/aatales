@@ -212,23 +212,18 @@ input[type=color] { width: 56px; height: 38px; border: 1px solid var(--line); bo
 .section-title .squig { width: 90px; height: 16px; margin-bottom: .45rem; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='16'%3E%3Cpath d='M3 8c7-8 13 8 20 0s13 8 20 0 13 8 20 0 13 8 20 0' fill='none' stroke='%23FF71CE' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat; }
 .section-title .spacer { flex: 1; }
 
-/* Griglia asimmetrica: il primo gioco è in evidenza, gli altri variano */
-.games { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); grid-auto-flow: dense; gap: 1.1rem; }
-.games > .game-card:first-child { grid-column: span 2; grid-row: span 2; }
-.games > .game-card:nth-child(7n+5) { grid-column: span 2; }
-.games > .game-card:nth-child(7n+5) .cover { aspect-ratio: 2.1 / 1; }
+/* Griglia regolare: tutti i giochi occupano lo stesso spazio */
+.games { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1.1rem; align-items: stretch; }
 .game-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); display: flex; flex-direction: column; color: var(--ink); transition: transform .25s var(--ease), box-shadow .25s var(--ease); animation: enter .42s var(--ease) both; position: relative; }
 .game-card:nth-child(1) { animation-delay: 0ms; } .game-card:nth-child(2) { animation-delay: 80ms; } .game-card:nth-child(3) { animation-delay: 160ms; } .game-card:nth-child(4) { animation-delay: 240ms; } .game-card:nth-child(5) { animation-delay: 320ms; } .game-card:nth-child(6) { animation-delay: 400ms; } .game-card:nth-child(n+7) { animation-delay: 480ms; }
 .game-card:hover { text-decoration: none; transform: translateY(-3px) rotate(-.6deg); box-shadow: var(--shadow-lift); }
 .game-card:nth-child(even):hover { transform: translateY(-3px) rotate(.6deg); }
 .game-card .cover { aspect-ratio: 1 / 1; background: var(--surface-2) center/cover no-repeat; position: relative; }
-.games > .game-card:first-child .cover { aspect-ratio: auto; flex: 1; min-height: 260px; }
 .game-card .cover .ph { position: absolute; inset: 0; display: grid; place-items: center; font-size: 3rem; color: #1F1B33; font-weight: 800; letter-spacing: -.04em; }
 .game-card .cover::after { content: ""; position: absolute; right: 12px; top: 12px; width: 26px; height: 26px; background: var(--yellow); border-radius: 50%; box-shadow: -10px 12px 0 -4px var(--pink); opacity: 0; transform: scale(.6); transition: opacity .2s, transform .25s var(--ease); }
 .game-card:hover .cover::after { opacity: 1; transform: scale(1); }
 .game-card .info { padding: .8rem .95rem 1rem; display: flex; flex-direction: column; gap: .45rem; }
 .game-card h3 { font-size: 1.1rem; color: var(--ink); }
-.games > .game-card:first-child h3 { font-size: 1.6rem; }
 .game-card .meta { display: flex; gap: .8rem; color: var(--muted); font-size: .82rem; flex-wrap: wrap; font-family: var(--mono); }
 .game-card .meta span { display: inline-flex; align-items: center; gap: .3rem; }
 .game-card .tags { display: flex; gap: .35rem; flex-wrap: wrap; margin-top: auto; }
@@ -597,7 +592,6 @@ body.stage-on .toasts { bottom: auto; top: calc(env(safe-area-inset-top) + 62px)
   .hero::before { width: 200px; height: 200px; right: -80px; top: -80px; }
   .hero .join { max-width: none; }
   .games { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
-  .games > .game-card:first-child .cover { min-height: 200px; }
   .game-card h3 { font-size: 1rem; }
   .game-head { flex-wrap: wrap; padding: 1rem; gap: .9rem; }
   .game-head .thumb { width: 68px; height: 68px; box-shadow: 4px 4px 0 var(--pink); }
