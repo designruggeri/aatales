@@ -43,6 +43,16 @@ if (!db.settings.adminPasswordHash) {
   console.log('================================================\n');
 }
 
+// Recupero dell'accesso: con GDT_RESET_ADMIN=1 la password del CMS torna quella
+// di GDT_ADMIN_PASSWORD (e l'utente torna «admin»). Poi va tolta la variabile.
+if (process.env.GDT_RESET_ADMIN === '1' && process.env.GDT_ADMIN_PASSWORD) {
+  db.settings.adminUser = 'admin';
+  db.settings.adminPasswordHash = hashPassword(process.env.GDT_ADMIN_PASSWORD);
+  store.saveNow();
+  console.log('Accesso al CMS reimpostato: utente «admin», password da GDT_ADMIN_PASSWORD. Togli ora la variabile GDT_RESET_ADMIN.');
+}
+console.log(`Cartella dati: ${store.DATA_DIR}`);
+
 const sessions = new Map(); // token -> scadenza
 const SESSION_MS = 1000 * 60 * 60 * 24 * 14;
 const loginAttempts = new Map();

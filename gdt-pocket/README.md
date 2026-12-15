@@ -118,7 +118,8 @@ Il piano gratuito di Render non ha disco permanente: a ogni riavvio i contenuti 
 2. Carica la cartella `gdt-pocket` fuori da `public_html` (senza `node_modules` e `data`).
 3. *Software → Setup Node.js App → Create Application*: Node 18 o più recente, modalità *Production*, Application root la cartella caricata, Application URL il sottodominio, startup file **`app.js`**. Variabili: `GDT_DATA_DIR` (cartella fuori da `public_html`, es. `/home/UTENTE/gdt-data`), `GDT_ADMIN_PASSWORD`, `PUBLIC_URL` (es. `https://giochi.tuodominio.it`).
 4. *Run NPM Install*, poi *Start*. Per portare i contenuti dal computer: ferma l'app, copia `db.json` e `uploads/` dentro `GDT_DATA_DIR`, riavvia.
-5. Prova le stanze con due telefoni: una carta pescata su uno deve comparire sull'altro entro un secondo.
+5. Password del CMS dimenticata: aggiungi la variabile `GDT_RESET_ADMIN` = `1` (con `GDT_ADMIN_PASSWORD` impostata), riavvia, entra con `admin` e quella password, poi togli `GDT_RESET_ADMIN` e riavvia. All'avvio il registro indica anche la cartella dati in uso (`Cartella dati: …`).
+6. Prova le stanze con due telefoni: una carta pescata su uno deve comparire sull'altro entro un secondo.
 
 ## Backup
 
