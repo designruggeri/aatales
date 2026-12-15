@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLive } from '../lib/live';
 import { GiftBox, Holly, Truck } from '../lib/decor';
-import { CATEGORY_LABEL, CATEGORY_PLURAL, type PublicState } from '../../../shared/types';
+import { CATEGORY_LABEL, CATEGORY_PLURAL, type Category, type PublicState } from '../../../shared/types';
 import { audioReady, numberToItalian, playFile, setVolume, sfx, speak, unlockAudio } from './sounds';
 import './display.css';
 
@@ -91,6 +91,8 @@ export default function Display({ preview = false }: { preview?: boolean }) {
       setAnims((a) => [...a.filter((x) => x.kind === 'truck'), { kind: 'winner', id }]);
       sound(sfx.winner);
       later(reduced ? 600 : 3500, () => setAnims((a) => a.filter((x) => x.id !== id)));
+    } else if (s.effectKind === 'preview') {
+      sound(sfx.tada);
     } else if (s.effectKind === 'gift') {
       setAnims((a) => [...a.filter((x) => x.kind === 'truck'), { kind: 'gift', id, phase: 'closed' }]);
       sound(() => sfx.drumroll(reduced ? 0.3 : 1.5));
@@ -171,6 +173,7 @@ export default function Display({ preview = false }: { preview?: boolean }) {
         <SidePanel pub={pub} anims={anims} drawAnim={drawAnim} christmas={christmas} />
 
         {pub.stage.type === 'final' && <FinalSummary pub={pub} />}
+        {pub.stage.type === 'preview' && pub.stage.preview && <PrizePreview key={pub.stage.effectId} preview={pub.stage.preview} christmas={christmas} />}
         {anims.some((a) => a.kind === 'winner') && !reduced && <Confetti />}
         {anims.some((a) => a.kind === 'truck') && (
           <div className="truck-run">
@@ -382,6 +385,31 @@ function SidePanel({ pub, anims, drawAnim, christmas }: { pub: PublicState; anim
       </div>
       <PrizeTable pub={pub} />
     </aside>
+  );
+}
+
+const IN_PALIO: Record<Category, string> = {
+  ambo: "l'ambo",
+  terno: 'il terno',
+  quaterna: 'la quaterna',
+  cinquina: 'la cinquina',
+  tombola: 'la tombola',
+};
+
+/** Presentazione di un premio ancora in palio, scelta dal conduttore. */
+function PrizePreview({ preview, christmas }: { preview: NonNullable<PublicState['stage']['preview']>; christmas: boolean }) {
+  return (
+    <div className="preview-ov">
+      {christmas && <Holly size={84} style={{ position: 'absolute', right: -16, top: -20 }} />}
+      <p className="pv-kicker">In palio per</p>
+      <h2 className="pv-cat">{IN_PALIO[preview.category]}</h2>
+      <div className="pv-stage">{preview.imageUrl ? <img src={preview.imageUrl} alt={preview.title} /> : <GiftBox open size={380} />}</div>
+      <div className="pv-title">{preview.title}</div>
+      {preview.description && <p className="pv-desc">{preview.description}</p>}
+      <div className="pv-truck">
+        <Truck width={230} christmas={christmas} />
+      </div>
+    </div>
   );
 }
 

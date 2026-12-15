@@ -145,7 +145,18 @@ function Remote({ token, initialVerify }: { token: string | null; initialVerify:
             </div>
           )}
 
-          {game.status === 'active' && (s.stageType === 'active' || s.stageType === 'waiting') && (
+          {s.stageType === 'preview' && (
+            <div className="ctl-preview">
+              <span>
+                Sul tabellone: <b>{s.prizeBoard.find((p) => p.prizeId === s.previewPrizeId)?.title ?? 'premio'}</b>
+              </span>
+              <button className="btn" disabled={!online || !!busy} onClick={() => run('closePreview')}>
+                Chiudi presentazione
+              </button>
+            </div>
+          )}
+
+          {game.status === 'active' && (s.stageType === 'active' || s.stageType === 'waiting' || s.stageType === 'preview') && (
             <div className="ctl-main">
               <button className="btn huge draw" disabled={!canDraw} onClick={() => run('draw', { expectedCount: draws.length })}>
                 {busy === 'draw' ? 'Estrazione…' : 'Estrai numero'}
@@ -181,6 +192,8 @@ function Remote({ token, initialVerify }: { token: string | null; initialVerify:
               )}
             </div>
           )}
+
+          {game.status !== 'closed' && s.prizeBoard.length > 0 && <PrizeBoard s={s} run={run} busy={busy} online={online} confirm={confirm} />}
 
           {s.warnings.map((w) => (
             <div key={w} className="ctl-warn">{w}</div>
@@ -596,6 +609,73 @@ function AwardsList({ s, run, busy, online, token, confirm }: { s: ControlState;
         {!list.length && <li className="none">Nessuna vincita da annunciare.</li>}
       </ul>
     </div>
+  );
+}
+
+const PER_CATEGORY: Record<Category, string> = { ambo: "l'ambo", terno: 'il terno', quaterna: 'la quaterna', cinquina: 'la cinquina', tombola: 'la tombola' };
+
+/** Elenco a fisarmonica di premi e vincite: tocca un premio ancora in palio per presentarlo sul tabellone. */
+function PrizeBoard({ s, run, busy, online, confirm }: { s: ControlState; run: Run; busy: string | null; online: boolean; confirm: Confirm }) {
+  const disabled = !online || !!busy || !!s.check;
+  const rows = s.prizeBoard.flatMap((p) =>
+    Array.from({ length: p.quantity }, (_, i) => ({ p, i, won: p.won[i] ?? null, next: p.next && i === p.won.length })),
+  );
+  const left = rows.filter((r) => !r.won).length;
+  return (
+    <details className="ctl-card ctl-board">
+      <summary>
+        Premi e vincite <span className="pill">{left} da vincere</span>
+      </summary>
+      {s.check && <p className="hint">Durante la verifica non si presentano premi.</p>}
+      <ul>
+        {rows.map(({ p, i, won, next }) => {
+          const showing = s.previewPrizeId === p.prizeId && !won;
+          const label = `${CATEGORY_LABEL[p.category]}${p.quantity > 1 ? ` ${i + 1}/${p.quantity}` : ''}`;
+          return (
+            <li key={`${p.prizeId}-${i}`} className={won ? 'won' : showing ? 'showing' : ''}>
+              {won ? (
+                <div className="pb-row">
+                  <span className="pb-cat">{label}</span>
+                  <span className="pb-title">
+                    {p.title}
+                    <small>
+                      vinto da {won.cardCode}
+                      {won.row ? ` r${won.row}` : ''}
+                      {won.winnerName ? ` · ${won.winnerName}` : ''}
+                    </small>
+                  </span>
+                </div>
+              ) : (
+                <button
+                  className="pb-row"
+                  disabled={disabled}
+                  onClick={async () => {
+                    const ok = await confirm({
+                      title: `Mostrare il premio per ${PER_CATEGORY[p.category]}?`,
+                      body: (
+                        <p>
+                          Sul tabellone compare a tutti <b>{p.title}</b>
+                          {p.hasImage ? ' con la sua foto' : ''}. Nessuna vincita viene assegnata: è solo una presentazione, la chiudi tu o si chiude alla prossima estrazione.
+                        </p>
+                      ),
+                      confirmLabel: 'OK, mostra',
+                    });
+                    if (ok !== null) run('preview', { prizeId: p.prizeId }, 'Premio sul tabellone');
+                  }}
+                >
+                  <span className="pb-cat">{label}</span>
+                  <span className="pb-title">
+                    {p.title}
+                    {(next || showing) && <small>{showing ? 'sul tabellone ora' : 'prossimo da vincere'}</small>}
+                  </span>
+                  <span className="pb-go" aria-hidden="true">▶</span>
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </details>
   );
 }
 

@@ -420,6 +420,46 @@ describe('premi, display e persistenza', () => {
     expect(t.admin.gameView(t.gameId)).toMatchObject({ isTest: false, status: 'setup', draws: 0 });
   });
 
+  it('presentazione di un premio in palio: solo quello sul tabellone, mai uno già vinto, si chiude estraendo', () => {
+    const t = setup();
+    const prizes = t.admin.listPrizes(t.gameId);
+    const ambo = prizes.find((p) => p.category === 'ambo')!;
+    const terno = prizes.find((p) => p.category === 'terno')!;
+    // Anche prima dell'avvio, con la partita già sul tabellone.
+    t.call(() => t.engine.selectGame(t.gameId));
+    expect(t.call(() => t.engine.showPreview(t.gameId, terno.id)).ok).toBe(true);
+    let pub = t.engine.publicState();
+    expect(pub.stage.type).toBe('preview');
+    expect(pub.stage.preview).toMatchObject({ category: 'terno', title: 'Terno A' });
+    expect(JSON.stringify(pub)).not.toContain('Ambo A'); // gli altri premi restano riservati
+    t.start();
+    t.drawNumber(1);
+    t.drawNumber(12);
+    t.call(() => t.engine.openClaimCheck(t.gameId));
+    expect(t.call(() => t.engine.showPreview(t.gameId, terno.id)).error).toMatch(/verifica/);
+    t.call(() => t.engine.addClaim(t.gameId, { code: 'T0001', category: 'ambo', row: 1 }));
+    t.call(() => t.engine.addClaim(t.gameId, { code: 'T0002', category: 'ambo', row: 1 }));
+    t.call(() => t.engine.confirmClaims(t.gameId));
+    t.call(() => t.engine.resume(t.gameId));
+    // Ambo A (quantità 2) è stato vinto due volte: non si presenta più.
+    expect(t.call(() => t.engine.showPreview(t.gameId, ambo.id)).error).toMatch(/già stato vinto/);
+    const board = t.engine.controlState().prizeBoard;
+    expect(board.find((b) => b.prizeId === ambo.id)!.won.map((w) => w.cardCode)).toEqual(['T0001', 'T0002']);
+    expect(board.find((b) => b.prizeId === terno.id)!.next).toBe(true);
+    // Presenta il terno, poi estrai: l'overlay si chiude da solo.
+    expect(t.call(() => t.engine.showPreview(t.gameId, terno.id)).ok).toBe(true);
+    expect(t.engine.controlState().previewPrizeId).toBe(terno.id);
+    t.drawNumber(40);
+    pub = t.engine.publicState();
+    expect(pub.stage.type).toBe('active');
+    expect(pub.stage.preview).toBeNull();
+    // Chiusura esplicita.
+    t.advance();
+    t.call(() => t.engine.showPreview(t.gameId, terno.id));
+    t.call(() => t.engine.closePreview(t.gameId));
+    expect(t.engine.publicState().stage.type).toBe('active');
+  });
+
   it('prova: la partita di test si azzera, quella reale no', () => {
     const t = setup();
     t.start();

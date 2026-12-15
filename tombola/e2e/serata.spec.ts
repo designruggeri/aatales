@@ -57,6 +57,19 @@ test('serata completa: estrazione, verifica, vincita e regalo', async ({ browser
   await pp.getByRole('button', { name: 'Avvia partita' }).click();
   await pp.locator('.modal').getByRole('button', { name: 'Avvia partita' }).click();
 
+  // Presentazione del premio dall'elenco "Premi e vincite"
+  await pp.locator('.ctl-board summary').click();
+  await pp.locator('.ctl-board button.pb-row', { hasText: 'Weekend' }).click();
+  await pp.locator('.modal').getByRole('button', { name: 'OK, mostra' }).click();
+  await expect(dp.locator('.preview-ov .pv-title')).toHaveText('Weekend');
+  await expect(dp.locator('.pv-cat')).toHaveText(/la tombola/i);
+  await dp.waitForTimeout(900);
+  await shot(dp, 'disp-presentazione');
+  await shot(pp, 'tel-premi');
+  await pp.getByRole('button', { name: 'Chiudi presentazione' }).click();
+  await expect(dp.locator('.preview-ov')).toHaveCount(0);
+  await pp.locator('.ctl-board summary').click();
+
   // "Estrai" visibile senza scorrere
   const box = await pp.locator('button.draw').boundingBox();
   expect(box!.y + box!.height).toBeLessThan(640);

@@ -60,8 +60,8 @@ export function rulesSummary(r: GameRules): string[] {
 }
 
 export type GameStatus = 'setup' | 'active' | 'closed';
-export type StageType = 'waiting' | 'active' | 'check' | 'winner' | 'gift' | 'pause' | 'final';
-export type EffectKind = 'draw' | 'winner' | 'gift' | 'none';
+export type StageType = 'waiting' | 'active' | 'check' | 'winner' | 'gift' | 'pause' | 'final' | 'preview';
+export type EffectKind = 'draw' | 'winner' | 'gift' | 'preview' | 'none';
 export type SpecialEvent = 'none' | 'clacson' | 'camioncino';
 
 export interface PublicAward {
@@ -121,6 +121,8 @@ export interface PublicState {
     zoom: boolean;
     winners: (PublicAward & { prizeTitle: string | null })[];
     message: string;
+    /** Premio ancora in palio presentato dal conduttore ("preview"). */
+    preview: (PublicPrize & { category: Category }) | null;
   };
   display: { muted: boolean; reducedMotion: boolean; voice: boolean };
 }
@@ -174,6 +176,18 @@ export interface PrizeView {
   hasImage: boolean;
 }
 
+export interface PrizeBoardItem {
+  prizeId: number;
+  title: string;
+  category: Category;
+  quantity: number;
+  hasImage: boolean;
+  /** Vincite già assegnate (non annullate) con questo premio. */
+  won: { cardCode: string; row: number | null; winnerName: string | null }[];
+  /** Con l'assegnazione prestabilita: è il premio che andrà alla prossima vincita della categoria. */
+  next: boolean;
+}
+
 export interface ControlState {
   version: number;
   serverTime: number;
@@ -198,6 +212,10 @@ export interface ControlState {
   awards: AwardView[];
   categories: CategoryCount[];
   reserves: { prizeId: number; title: string; category: Category; remaining: number }[];
+  /** Tutti i premi in palio (non di riserva), con le vincite già assegnate: per presentarli sul tabellone. */
+  prizeBoard: PrizeBoardItem[];
+  /** Premio mostrato ora in presentazione. */
+  previewPrizeId: number | null;
   /** Premi in palio ancora disponibili (per l'assegnazione manuale). */
   prizeOptions: { prizeId: number; title: string; category: Category; remaining: number }[];
   warnings: string[];

@@ -115,6 +115,7 @@ Per provare tutto senza toccare i dati reali: *Panoramica* → **Crea dati dimos
 - **Vincita dichiarata / Pausa** → estrazioni congelate sull'ultimo numero → digita il codice → **Verifica cartella**: righe ricostruite, numeri estratti evidenziati, motivo preciso di ogni rifiuto → **Dichiara …** (nome facoltativo) → raccogli tutte le dichiarazioni su quel numero → **Conferma vincita**.
 - **Annuncia** (vincitore sul tabellone) → **Rivela premio** (pacco che si apre) oppure *Rivela senza animazione*; *Ingrandisci premio* è facoltativo e reversibile → **Riprendi**.
 - Sotto: premi rimasti, ultime estrazioni, battuta riservata del numero (solo sul telefono), registro vincite con **Annulla** (motivo obbligatorio e impatto mostrato prima).
+- **Premi e vincite** (elenco a fisarmonica): tutti i premi in palio, uno per riga, con quelli già vinti in grigio e il vincitore accanto. Tocca un premio ancora attivo → conferma → sul tabellone compare a tutti in grande (“In palio per il terno”, foto e nome). Non assegna nulla: è solo una presentazione. Si chiude con **Chiudi presentazione** oppure da sola alla prossima estrazione. Con l'assegnazione prestabilita, la riga “prossimo da vincere” indica il regalo che andrà alla prossima vincita di quella categoria. Funziona anche prima di avviare la partita, non durante una verifica.
 - *Altre azioni* (in fondo, lontano da Estrai): silenzia display, riduci animazioni, voce sintetica, ripeti annuncio, pausa, riepilogo finale, chiudi partita, passa a un'altra partita.
 
 ## 8. Dati, backup e trasferimento

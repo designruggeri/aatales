@@ -221,6 +221,12 @@ export function createTombolaServer(opts: ServerOptions) {
     if (!a || !a.visible) return res.status(404).end();
     sendUpload(res, a.image_path);
   });
+  // Immagine del premio in presentazione: solo quello mostrato ora, gli altri restano privati.
+  app.get('/api/public/preview/:id/image', (req, res) => {
+    const id = Number(req.params.id);
+    if (engine.previewPrizeId() !== id) return res.status(404).end();
+    sendUpload(res, admin.prizeImagePath(id));
+  });
   app.get('/media/:kind/:file', (req, res) => {
     if (req.params.kind === 'prizes') return res.status(404).end(); // i regali segreti non sono pubblici
     sendUpload(res, `${req.params.kind}/${req.params.file}`);
@@ -252,6 +258,8 @@ export function createTombolaServer(opts: ServerOptions) {
       reveal: () => engine.reveal(Number(p.awardId), !!p.instant),
       repeat: () => engine.repeat(gid()),
       zoom: () => engine.setZoom(gid(), !!p.zoom),
+      preview: () => engine.showPreview(gid(), Number(p.prizeId)),
+      closePreview: () => engine.closePreview(gid()),
       resume: () => engine.resume(gid()),
       pause: () => engine.pause(gid(), String(p.message ?? '')),
       final: () => engine.showFinal(gid()),

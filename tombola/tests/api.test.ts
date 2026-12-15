@@ -176,6 +176,21 @@ describe('API e sicurezza', () => {
     expect((await fetch(`${base}/api/public/award/999/image`)).status).toBe(404);
   });
 
+  it('presentazione: il tabellone vede solo l’immagine del premio presentato', async () => {
+    const prizes = await (await adminFetch(`/api/admin/games/${gameId}/prizes`)).json();
+    const terno = prizes.find((p: { category: string }) => p.category === 'terno');
+    expect(terno.hasImage).toBe(true);
+    expect((await fetch(`${base}/api/public/preview/${terno.id}/image`)).status).toBe(404);
+    expect((await control('preview', { prizeId: terno.id })).body.ok).toBe(true);
+    const pub = await (await fetch(`${base}/api/public/state`)).json();
+    expect(pub.stage.preview.imageUrl).toBe(`/api/public/preview/${terno.id}/image`);
+    const img = await fetch(base + pub.stage.preview.imageUrl);
+    expect(img.status).toBe(200);
+    expect(img.headers.get('content-type')).toBe('image/png');
+    expect((await control('closePreview')).body.ok).toBe(true);
+    expect((await fetch(`${base}/api/public/preview/${terno.id}/image`)).status).toBe(404);
+  });
+
   it('revoca: il telefono perde subito l’accesso', async () => {
     const pair = await (await adminFetch('/api/admin/pairings', { method: 'POST', body: JSON.stringify({ baseUrl: base, label: 'Da revocare' }) })).json();
     expect((await fetch(base + '/api/control/state', { headers: { authorization: `Bearer ${pair.token}` } })).status).toBe(200);

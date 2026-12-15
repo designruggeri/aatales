@@ -20,6 +20,7 @@ import {
   type GameRules,
   type GameStatus,
   type NumberInfo,
+  type PrizeBoardItem,
   type PublicAward,
   type PublicState,
   type RowReport,
@@ -41,6 +42,8 @@ export interface Stage {
   effectKind: EffectKind;
   effectAt: number;
   awardId: number | null;
+  /** Premio presentato (solo con type 'preview'). */
+  prizeId: number | null;
   zoom: boolean;
   message: string;
 }
@@ -182,6 +185,7 @@ export class Engine {
       effectKind: s.effectKind ?? 'none',
       effectAt: s.effectAt ?? 0,
       awardId: s.awardId ?? null,
+      prizeId: s.prizeId ?? null,
       zoom: !!s.zoom,
       message: s.message ?? '',
     };
@@ -617,6 +621,7 @@ export class Engine {
     const s = this.stage(g);
     if (s.type === 'winner') this.setStage(gameId, {}, 'winner');
     else if (s.type === 'gift') this.setStage(gameId, { message: '' }, 'gift');
+    else if (s.type === 'preview') this.setStage(gameId, {}, 'preview');
     else if (s.type === 'active' && this.draws(gameId).length) this.setStage(gameId, {}, 'draw');
     else throw new GameError('Niente da ripetere in questo momento');
   }
@@ -645,6 +650,30 @@ export class Engine {
     const g = this.game(gameId);
     if (g.status === 'closed') throw new GameError('La partita è chiusa');
     this.setStage(gameId, { type: 'pause', awardId: null, zoom: false, message: message.slice(0, 120) }, 'none');
+  }
+
+  /**
+   * Presenta sul tabellone un premio ancora in palio (es. il regalo del terno prima delle prossime estrazioni).
+   * Non assegna nulla: è solo un annuncio. Si chiude con closePreview o estraendo il numero successivo.
+   */
+  showPreview(gameId: number, prizeId: number): void {
+    const g = this.game(gameId);
+    if (g.status === 'closed') throw new GameError('La partita è chiusa');
+    if (this.openCheck(gameId)) throw new GameError('Chiudi prima la verifica con Riprendi');
+    const p = this.db.prepare('SELECT * FROM prizes WHERE id=? AND game_id=?').get(prizeId, gameId) as
+      | { id: number; title: string; category: Category; quantity: number; reserve: number }
+      | undefined;
+    if (!p || p.reserve) throw new GameError('Premio non in palio in questa partita');
+    const used = (this.db.prepare("SELECT COUNT(*) AS c FROM awards WHERE prize_id=? AND status!='annulled'").get(prizeId) as { c: number }).c;
+    if (used >= p.quantity) throw new GameError(`“${p.title}” è già stato vinto`);
+    this.setStage(gameId, { type: 'preview', prizeId, awardId: null, zoom: false, message: '' }, 'preview');
+  }
+
+  closePreview(gameId: number): void {
+    const g = this.game(gameId);
+    const s = this.stage(g);
+    if (s.type !== 'preview') return;
+    this.setStage(gameId, { type: g.status === 'setup' ? 'waiting' : g.status === 'closed' ? 'final' : 'active', prizeId: null }, 'none');
   }
 
   showFinal(gameId: number): void {
@@ -788,7 +817,7 @@ export class Engine {
     const b = this.branding();
     const id = this.currentGameId();
     const empty: PublicState['stage'] = {
-      type: 'waiting', effectId: 0, effectKind: 'none', effectAt: 0, lastNumber: null, award: null, prize: null, zoom: false, winners: [], message: '',
+      type: 'waiting', effectId: 0, effectKind: 'none', effectAt: 0, lastNumber: null, award: null, prize: null, zoom: false, winners: [], message: '', preview: null,
     };
     const base: PublicState = {
       version: currentVersion(this.db),
@@ -852,8 +881,56 @@ export class Engine {
         zoom: s.zoom,
         winners,
         message: s.type === 'pause' ? s.message : '',
+        preview: s.type === 'preview' && s.prizeId ? this.previewPrize(id, s.prizeId) : null,
       },
     };
+  }
+
+  /** Dati pubblici del premio in presentazione: solo quello scelto dal conduttore, mai gli altri. */
+  private previewPrize(gameId: number, prizeId: number): PublicState['stage']['preview'] {
+    const p = this.db.prepare('SELECT * FROM prizes WHERE id=? AND game_id=?').get(prizeId, gameId) as
+      | { id: number; title: string; description: string; category: Category; image_path: string | null; visible: number }
+      | undefined;
+    if (!p) return null;
+    if (!p.visible) return { category: p.category, title: 'Premio a sorpresa', description: '', imageUrl: null };
+    return { category: p.category, title: p.title, description: p.description, imageUrl: p.image_path ? `/api/public/preview/${p.id}/image` : null };
+  }
+
+  /** Id del premio in presentazione nella partita corrente (per servirne l'immagine al tabellone). */
+  previewPrizeId(): number | null {
+    const id = this.currentGameId();
+    if (id == null) return null;
+    const s = this.stage(this.game(id));
+    return s.type === 'preview' ? s.prizeId : null;
+  }
+
+  prizeBoard(gameId: number, rules: GameRules): PrizeBoardItem[] {
+    const prizes = this.db
+      .prepare('SELECT * FROM prizes WHERE game_id=? AND reserve=0 AND quantity>0 ORDER BY sort_order, id')
+      .all(gameId) as { id: number; title: string; category: Category; quantity: number; image_path: string | null }[];
+    const wonSt = this.db.prepare(
+      "SELECT c.code, a.row, a.winner_name FROM awards a JOIN cards c ON c.id=a.card_id WHERE a.prize_id=? AND a.status!='annulled' ORDER BY a.id",
+    );
+    const items = prizes.map((p) => ({
+      prizeId: p.id,
+      title: p.title,
+      category: p.category,
+      quantity: p.quantity,
+      hasImage: !!p.image_path,
+      won: (wonSt.all(p.id) as { code: string; row: number | null; winner_name: string | null }[]).map((w) => ({
+        cardCode: w.code,
+        row: w.row,
+        winnerName: w.winner_name,
+      })),
+      next: false,
+    }));
+    if (rules.prizeAssign === 'prestabilita') {
+      for (const cat of CATEGORIES) {
+        const first = items.find((i) => i.category === cat && i.won.length < i.quantity);
+        if (first) first.next = true;
+      }
+    }
+    return items.sort((a, b) => CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category));
   }
 
   claimView(id: number): ClaimView {
@@ -910,6 +987,8 @@ export class Engine {
       categories: [],
       reserves: [],
       prizeOptions: [],
+      prizeBoard: [],
+      previewPrizeId: null,
       warnings: [],
       otherGames: [],
       display: this.displayFlags(),
@@ -982,6 +1061,8 @@ export class Engine {
       categories,
       reserves,
       prizeOptions,
+      prizeBoard: this.prizeBoard(id, rules),
+      previewPrizeId: s.type === 'preview' ? s.prizeId : null,
       warnings,
       otherGames: others,
     };
