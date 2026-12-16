@@ -105,3 +105,11 @@ button.pb-row:disabled { opacity: .5; }
 .manual-cats { display: flex; flex-wrap: wrap; gap: 6px; }
 .manual-cats .btn { min-height: 48px; flex: 1 1 30%; }
 .manual > .btn { min-height: 52px; }
+
+.ctl-music .music-row { display: flex; gap: 8px; margin-bottom: 8px; }
+.ctl-music .music-row .btn { flex: 1; min-height: 56px; font-size: 18px; }
+.ctl-music .music-row.vol .btn { flex: none; width: 64px; font-size: 26px; }
+.vol-bar { position: relative; flex: 1; border-radius: 14px; background: var(--busa-tint); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.vol-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--busa-light); transition: width .3s; }
+.vol-bar b { position: relative; font-size: 18px; color: var(--busa-deep); }
+.hint.left { text-align: left; font-weight: 400; }

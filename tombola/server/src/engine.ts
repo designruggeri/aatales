@@ -20,6 +20,8 @@ import {
   type GameRules,
   type GameStatus,
   type NumberInfo,
+  type MusicSlot,
+  type MusicState,
   type PrizeBoardItem,
   type PublicAward,
   type PublicState,
@@ -794,6 +796,45 @@ export class Engine {
     setSetting(this.db, 'currentGameId', gameId);
   }
 
+  // ------------------------------------------------------------ musica
+  musicTracks(): Record<MusicSlot, string | null> {
+    const t = getSetting<Partial<Record<MusicSlot, string | null>>>(this.db, 'musicTracks', {});
+    return { background: t.background ?? null, win: t.win ?? null, tombola: t.tombola ?? null };
+  }
+  musicState(): MusicState {
+    const st = getSetting<Partial<Omit<MusicState, 'tracks'>>>(this.db, 'musicState', {});
+    const tracks = this.musicTracks();
+    return {
+      tracks: {
+        background: tracks.background ? `/media/${tracks.background}` : null,
+        win: tracks.win ? `/media/${tracks.win}` : null,
+        tombola: tracks.tombola ? `/media/${tracks.tombola}` : null,
+      },
+      state: st.state ?? 'stopped',
+      volume: typeof st.volume === 'number' ? st.volume : 0.6,
+      stopId: st.stopId ?? 0,
+    };
+  }
+  /** Comandi del telecomando: play/pausa/stop del sottofondo e volume della musica (a passi del 10%). */
+  musicCommand(action: string, delta = 0): MusicState {
+    const cur = this.musicState();
+    const next = { state: cur.state, volume: cur.volume, stopId: cur.stopId };
+    if (action === 'play') {
+      if (!cur.tracks.background) throw new GameError('Nessuna musica di sottofondo caricata: aggiungila nel CMS, in Numeri e audio');
+      next.state = 'playing';
+    } else if (action === 'pause') {
+      if (cur.state !== 'playing') throw new GameError('La musica non sta suonando');
+      next.state = 'paused';
+    } else if (action === 'stop') {
+      next.state = 'stopped';
+      next.stopId = cur.stopId + 1;
+    } else if (action === 'volume') {
+      next.volume = Math.round(Math.min(1, Math.max(0, cur.volume + Math.sign(delta) * 0.1)) * 10) / 10;
+    } else throw new GameError('Comando musica sconosciuto');
+    setSetting(this.db, 'musicState', next);
+    return this.musicState();
+  }
+
   setDisplayFlags(patch: Partial<DisplayFlags>): DisplayFlags {
     const f = { ...DEFAULT_FLAGS, ...getSetting<Partial<DisplayFlags>>(this.db, 'displayFlags', {}) };
     for (const k of ['muted', 'reducedMotion', 'voice'] as const) if (typeof patch[k] === 'boolean') f[k] = patch[k]!;
@@ -862,6 +903,7 @@ export class Engine {
       game: null,
       stage: empty,
       display: this.displayFlags(),
+      music: this.musicState(),
     };
     if (id == null) return base;
     const g = this.game(id);
@@ -1030,6 +1072,7 @@ export class Engine {
       warnings: [],
       otherGames: [],
       display: this.displayFlags(),
+      music: this.musicState(),
     };
     const id = this.currentGameId();
     if (id == null) return base;

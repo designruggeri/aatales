@@ -4,6 +4,7 @@ import { useLive } from '../lib/live';
 import { GiftBox, Holly, Truck } from '../lib/decor';
 import { CATEGORY_LABEL, CATEGORY_PLURAL, type Category, type PublicState } from '../../../shared/types';
 import { publicWho } from '../lib/awardText';
+import { MusicPlayer } from './music';
 import { audioReady, numberToItalian, playFile, setVolume, sfx, speak, unlockAudio } from './sounds';
 import './display.css';
 
@@ -61,6 +62,28 @@ export default function Display({ preview = false }: { preview?: boolean }) {
   const later = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, ms));
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
+  // Musica: suona solo dopo il clic di avvio (regola dei browser) e mai nell'anteprima del CMS.
+  const music = useRef<MusicPlayer | null>(null);
+  useEffect(() => {
+    music.current = new MusicPlayer();
+    return () => music.current?.dispose();
+  }, []);
+  const musicOn = started && !muted;
+  const musicVolume = musicOn ? (pub?.music.volume ?? 0) * prefs.volume : 0;
+  useEffect(() => {
+    if (!pub) return;
+    music.current?.update(pub.music.tracks.background, started && !preview ? pub.music.state : 'stopped', musicVolume);
+  }, [pub?.music.tracks.background, pub?.music.state, musicVolume, started]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lastStop = useRef<number | null>(null);
+  useEffect(() => {
+    if (!pub) return;
+    if (lastStop.current != null && pub.music.stopId !== lastStop.current) music.current?.stopJingle();
+    lastStop.current = pub.music.stopId;
+  }, [pub?.music.stopId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!musicOn) music.current?.stopJingle();
+  }, [musicOn]);
+
   // Effetti: si riproducono una volta sola, e solo se recenti (una riconnessione non ripete vecchi annunci).
   useEffect(() => {
     if (!pub) return;
@@ -90,7 +113,10 @@ export default function Display({ preview = false }: { preview?: boolean }) {
       });
     } else if (s.effectKind === 'winner') {
       setAnims((a) => [...a.filter((x) => x.kind === 'truck'), { kind: 'winner', id }]);
-      sound(sfx.winner);
+      // Con un brano caricato suona quello (tombola o vincita), altrimenti la fanfara sintetica.
+      const track = s.award?.category === 'tombola' ? pub.music.tracks.tombola : pub.music.tracks.win;
+      if (track && started && !muted) music.current?.playJingle(track);
+      else sound(sfx.winner);
       later(reduced ? 600 : 3500, () => setAnims((a) => a.filter((x) => x.id !== id)));
     } else if (s.effectKind === 'preview') {
       sound(sfx.tada);

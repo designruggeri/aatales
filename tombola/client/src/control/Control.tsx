@@ -194,6 +194,8 @@ function Remote({ token, initialVerify }: { token: string | null; initialVerify:
             </div>
           )}
 
+          <MusicCard s={s} run={run} busy={busy} online={online} />
+
           {game.status !== 'closed' && s.prizeBoard.length > 0 && <PrizeBoard s={s} run={run} busy={busy} online={online} confirm={confirm} />}
 
           {s.warnings.map((w) => (
@@ -731,6 +733,58 @@ function PrizeBoard({ s, run, busy, online, confirm }: { s: ControlState; run: R
         })}
       </ul>
     </details>
+  );
+}
+
+/** Musica del tabellone: play/pausa e stop del sottofondo (con dissolvenza), volume a passi del 10%. */
+function MusicCard({ s, run, busy, online }: { s: ControlState; run: Run; busy: string | null; online: boolean }) {
+  const m = s.music;
+  const any = m.tracks.background || m.tracks.win || m.tracks.tombola;
+  const disabled = !online || !!busy;
+  const pct = Math.round(m.volume * 100);
+  const status = m.state === 'playing' ? 'Sottofondo in riproduzione' : m.state === 'paused' ? 'Sottofondo in pausa' : 'Sottofondo fermo';
+  return (
+    <div className="ctl-card ctl-music">
+      <h3>
+        Musica <span className="pill">{any ? status : 'nessun brano caricato'}</span>
+      </h3>
+      {!any ? (
+        <p className="hint left">Carica i brani nel CMS, in Numeri e audio → Musiche.</p>
+      ) : (
+        <>
+          <div className="music-row">
+            {m.state === 'playing' ? (
+              <button className="btn" disabled={disabled} onClick={() => run('music', { action: 'pause' })} aria-label="Pausa">
+                ❚❚ Pausa
+              </button>
+            ) : (
+              <button className="btn" disabled={disabled || !m.tracks.background} onClick={() => run('music', { action: 'play' })} aria-label="Avvia il sottofondo">
+                ▶ {m.state === 'paused' ? 'Riprendi' : 'Play'}
+              </button>
+            )}
+            <button className="btn secondary" disabled={disabled} onClick={() => run('music', { action: 'stop' })} aria-label="Stop">
+              ■ Stop
+            </button>
+          </div>
+          <div className="music-row vol">
+            <button className="btn secondary" disabled={disabled || m.volume <= 0} onClick={() => run('music', { action: 'volume', delta: -1 })} aria-label="Abbassa il volume della musica">
+              −
+            </button>
+            <span className="vol-bar" aria-label={`Volume musica ${pct}%`}>
+              <i style={{ width: `${pct}%` }} />
+              <b>{pct}%</b>
+            </span>
+            <button className="btn secondary" disabled={disabled || m.volume >= 1} onClick={() => run('music', { action: 'volume', delta: 1 })} aria-label="Alza il volume della musica">
+              +
+            </button>
+          </div>
+          <p className="hint left">
+            Stop ferma anche la musica di vincita. {m.tracks.win || m.tracks.tombola ? "All'annuncio di una vincita parte da sola la sua musica e il sottofondo si abbassa." : ''}
+            {s.display.muted ? ' Il tabellone è silenziato (Altre azioni).' : ''}
+          </p>
+        </>
+      )}
+    </div>
   );
 }
 

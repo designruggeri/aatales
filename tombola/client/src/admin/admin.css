@@ -142,3 +142,9 @@
 .tbl .sel input { width: 20px; height: 20px; accent-color: var(--busa); }
 .tbl tr.selected td { background: #fffbea; }
 .tbl tr.archived td { opacity: .6; }
+
+.music-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.music-slot { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 2px dashed var(--line); border-radius: 12px; }
+.music-slot.has { border-style: solid; border-color: var(--busa-light); }
+.music-slot audio { width: 100%; height: 36px; }
+.music-slot .row-actions { margin-top: 0; }

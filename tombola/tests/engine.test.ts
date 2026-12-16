@@ -575,6 +575,32 @@ describe('premi, display e persistenza', () => {
     expect(() => t.admin.bulkGames('bogus' as never, [1])).toThrow(/sconosciuta/);
   });
 
+  it('musica: play/pausa/stop del sottofondo e volume a passi del 10%, nel range 0–100%', () => {
+    const t = setup();
+    expect(t.engine.publicState().music).toMatchObject({ state: 'stopped', volume: 0.6, tracks: { background: null } });
+    expect(t.call(() => t.engine.musicCommand('play')).error).toMatch(/Nessuna musica di sottofondo/);
+    t.admin.setMusicTrack('background', 'music/abc.mp3');
+    t.admin.setMusicTrack('tombola', 'music/def.mp3');
+    expect(t.call(() => t.engine.musicCommand('play')).ok).toBe(true);
+    let m = t.engine.publicState().music;
+    expect(m).toMatchObject({ state: 'playing', tracks: { background: '/media/music/abc.mp3', win: null, tombola: '/media/music/def.mp3' } });
+    t.call(() => t.engine.musicCommand('pause'));
+    expect(t.engine.controlState().music.state).toBe('paused');
+    const stopBefore = t.engine.musicState().stopId;
+    t.call(() => t.engine.musicCommand('stop'));
+    m = t.engine.musicState();
+    expect(m.state).toBe('stopped');
+    expect(m.stopId).toBe(stopBefore + 1); // il tabellone ferma anche la musica di vincita
+    for (let i = 0; i < 8; i++) t.call(() => t.engine.musicCommand('volume', 1));
+    expect(t.engine.musicState().volume).toBe(1);
+    for (let i = 0; i < 12; i++) t.call(() => t.engine.musicCommand('volume', -1));
+    expect(t.engine.musicState().volume).toBe(0);
+    // Togliendo il sottofondo dal CMS la musica si ferma.
+    t.call(() => t.engine.musicCommand('play'));
+    t.admin.setMusicTrack('background', null);
+    expect(t.engine.musicState()).toMatchObject({ state: 'stopped', tracks: { background: null } });
+  });
+
   it('prova: la partita di test si azzera, quella reale no', () => {
     const t = setup();
     t.start();

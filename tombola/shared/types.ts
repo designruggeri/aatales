@@ -64,6 +64,24 @@ export type StageType = 'waiting' | 'active' | 'check' | 'winner' | 'gift' | 'pa
 export type EffectKind = 'draw' | 'winner' | 'gift' | 'preview' | 'none';
 export type SpecialEvent = 'none' | 'clacson' | 'camioncino';
 
+export type MusicSlot = 'background' | 'win' | 'tombola';
+export const MUSIC_SLOTS: MusicSlot[] = ['background', 'win', 'tombola'];
+export const MUSIC_LABEL: Record<MusicSlot, string> = {
+  background: 'Sottofondo della partita',
+  win: 'Vincita (ambo, terno, quaterna, cinquina)',
+  tombola: 'Tombola',
+};
+/** Musiche caricate (URL) e stato del sottofondo deciso dal telecomando. */
+export interface MusicState {
+  tracks: Record<MusicSlot, string | null>;
+  /** Stato del sottofondo. */
+  state: 'playing' | 'paused' | 'stopped';
+  /** Volume della musica, 0–1 (i suoni del gioco non cambiano). */
+  volume: number;
+  /** Cambia a ogni Stop: il tabellone ferma anche la musica di vincita in corso. */
+  stopId: number;
+}
+
 export interface PublicAward {
   awardId: number;
   category: Category;
@@ -128,6 +146,7 @@ export interface PublicState {
     preview: (PublicPrize & { category: Category }) | null;
   };
   display: { muted: boolean; reducedMotion: boolean; voice: boolean };
+  music: MusicState;
 }
 
 export type ClaimStatus = 'valid' | 'rejected' | 'tie' | 'awarded' | 'tie_lost' | 'dismissed';
@@ -226,6 +245,7 @@ export interface ControlState {
   warnings: string[];
   otherGames: { id: number; name: string; status: GameStatus }[];
   display: { muted: boolean; reducedMotion: boolean; voice: boolean };
+  music: MusicState;
 }
 
 export interface RowReport {

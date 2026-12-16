@@ -1,11 +1,13 @@
 // Operazioni del CMS: serate, partite, premi, attivazione cartelle, numeri, impostazioni.
-import { audit, setSetting, type DB } from './db.js';
+import { audit, getSetting, setSetting, type DB } from './db.js';
 import { GameError, type Engine, type Branding } from './engine.js';
 import { resolveCodes } from './cards.js';
 import {
   CATEGORY_LABEL,
   DEFAULT_RULES,
   isCategory,
+  MUSIC_SLOTS,
+  type MusicSlot,
   type Category,
   type GameRules,
   type GameStatus,
@@ -543,6 +545,22 @@ export class Admin {
       setSetting(this.db, 'branding', next);
       return next;
     });
+  }
+
+  // ---------------------------------------------------------------- musica
+  /** Imposta (o toglie, con null) la musica di uno slot; restituisce il file precedente da eliminare. */
+  setMusicTrack(slot: MusicSlot, rel: string | null): string | null {
+    if (!MUSIC_SLOTS.includes(slot)) throw new GameError('Musica sconosciuta');
+    return this.engine.mutate('admin', rel ? 'musica_caricata' : 'musica_rimossa', () => {
+      const tracks = this.engine.musicTracks();
+      const old = tracks[slot];
+      setSetting(this.db, 'musicTracks', { ...tracks, [slot]: rel });
+      if (slot === 'background' && !rel) {
+        const st = getSetting<Record<string, unknown>>(this.db, 'musicState', {});
+        setSetting(this.db, 'musicState', { ...st, state: 'stopped' });
+      }
+      return old;
+    }, { slot });
   }
 
   // -------------------------------------------------------------- archivio

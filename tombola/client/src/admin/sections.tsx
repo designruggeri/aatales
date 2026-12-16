@@ -10,6 +10,10 @@ import {
   type CardMatrix,
   type Category,
   type GameRules,
+  MUSIC_LABEL,
+  MUSIC_SLOTS,
+  type MusicSlot,
+  type MusicState,
   type PrizeView,
 } from '../../../shared/types';
 import { GamePicker, statusText, type AdminCtx, type BatchInfo, type GameView } from './Admin';
@@ -1154,6 +1158,7 @@ export function NumbersSection({ ctx }: { ctx: AdminCtx }) {
         </div>
       }
     >
+      <MusicBox ctx={ctx} />
       <div className="box">
         <p className="muted small">
           <b>Tradizione</b>: significato tradizionale in italiano, precompilato dal documento “I numeri della tombola e il loro significato” fornito da Busa. <b>Testo Busa</b>: battuta inventata (precompilata, da rivedere liberamente), mostrata sul tabellone insieme alla tradizione. <b>Solo conduttore</b>: appare solo sul telecomando. <b>Carica audio in blocco</b>: seleziona insieme i file chiamati <code>001.mp3</code> … <code>090.mp3</code> (anche WAV, OGG o M4A): ognuno va al suo numero; prima del caricamento vedi quali sostituiscono un audio esistente e quali file vengono scartati. Clacson e camioncino partono dopo l'estrazione del numero: usali con parsimonia per non rallentare il ritmo. Le probabilità di estrazione non cambiano mai.
@@ -1231,6 +1236,64 @@ function MediaCell({ n, kind, path, ctx, accept }: { n: number; kind: 'image' | 
         </button>
       )}
     </span>
+  );
+}
+
+/** Le tre musiche della serata: si caricano qui e si comandano dal telefono. */
+function MusicBox({ ctx }: { ctx: AdminCtx }) {
+  const [m, setM] = useState<MusicState | null>(null);
+  const [busy, setBusy] = useState<MusicSlot | null>(null);
+  useEffect(() => {
+    api<MusicState>('/api/admin/music').then(setM).catch(() => {});
+  }, [ctx.version]);
+  if (!m) return null;
+  return (
+    <div className="box music-box">
+      <h2>Musiche della serata</h2>
+      <p className="muted small">
+        MP3 (anche WAV, OGG, M4A), fino a 500 MB. Suonano solo dal tabellone, sempre con dissolvenza. Il <b>sottofondo</b> va a ciclo continuo e si avvia, mette in pausa e ferma dal telefono (pannello <i>Musica</i>), dove si regola anche il volume. Le musiche di <b>vincita</b> e di <b>tombola</b> partono da sole quando annunci il vincitore: il sottofondo si abbassa e poi risale. Se un brano manca, all'annuncio suona la fanfara sintetica.
+      </p>
+      <div className="music-slots">
+        {MUSIC_SLOTS.map((slot) => {
+          const url = m.tracks[slot];
+          return (
+            <div key={slot} className={`music-slot ${url ? 'has' : ''}`}>
+              <b>{MUSIC_LABEL[slot]}</b>
+              {url ? <audio controls preload="none" src={url} /> : <span className="muted small">Nessun brano caricato</span>}
+              <div className="row-actions">
+                <label className={`btn small ${busy ? 'disabled' : ''}`}>
+                  {busy === slot ? 'Caricamento…' : url ? 'Sostituisci' : 'Carica'}
+                  <input
+                    type="file"
+                    accept=".mp3,.wav,.ogg,.m4a,audio/mpeg,audio/wav,audio/ogg,audio/mp4"
+                    hidden
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!f) return;
+                      setBusy(slot);
+                      await ctx.act(() => upload(`/api/admin/music/${slot}`, f), 'Musica caricata');
+                      setBusy(null);
+                    }}
+                  />
+                </label>
+                {url && (
+                  <button
+                    className="btn small ghost danger-text"
+                    onClick={async () => {
+                      const ok = await ctx.confirm({ title: `Rimuovere la musica “${MUSIC_LABEL[slot]}”?`, danger: true, confirmLabel: 'Rimuovi' });
+                      if (ok !== null) ctx.act(() => api(`/api/admin/music/${slot}`, { method: 'DELETE' }), 'Musica rimossa');
+                    }}
+                  >
+                    Rimuovi
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

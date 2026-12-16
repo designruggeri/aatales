@@ -239,6 +239,30 @@ describe('azioni di gruppo sulle partite', () => {
   });
 });
 
+describe('musiche', () => {
+  it('carica, comanda dal telefono e rimuove le musiche; rifiuta i file non audio', async () => {
+    const wav = fs.readFileSync(path.join(process.cwd(), '../app/assets/audio/demo-voce-1.wav'));
+    const up = await adminFetch('/api/admin/music/background', { method: 'PUT', body: wav, headers: { 'content-type': 'application/octet-stream' } });
+    expect(up.status).toBe(200);
+    const bad = await adminFetch('/api/admin/music/win', { method: 'PUT', body: 'testo', headers: { 'content-type': 'application/octet-stream' } });
+    expect(bad.status).toBe(400);
+    expect((await adminFetch('/api/admin/music/altro', { method: 'PUT', body: wav, headers: { 'content-type': 'application/octet-stream' } })).status).toBe(400);
+    let pub = await (await fetch(`${base}/api/public/state`)).json();
+    const url = pub.music.tracks.background;
+    expect(url).toMatch(/^\/media\/music\/[\w-]+\.wav$/);
+    expect((await fetch(base + url)).status).toBe(200); // pubblico per il tabellone
+    expect((await control('music', { action: 'play' })).body.ok).toBe(true);
+    expect((await control('music', { action: 'volume', delta: 1 })).body.ok).toBe(true);
+    pub = await (await fetch(`${base}/api/public/state`)).json();
+    expect(pub.music).toMatchObject({ state: 'playing', volume: 0.7 });
+    expect((await control('music', { action: 'boh' })).body.ok).toBe(false);
+    await adminFetch('/api/admin/music/background', { method: 'DELETE' });
+    pub = await (await fetch(`${base}/api/public/state`)).json();
+    expect(pub.music).toMatchObject({ state: 'stopped', tracks: { background: null } });
+    expect((await fetch(base + url)).status).toBe(404); // file eliminato
+  });
+});
+
 describe('PDF delle cartelle', () => {
   const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tombola-pdf-'));
   it('A6: una cartella per pagina 148 × 105 mm, testo e numeri uguali al database', async () => {

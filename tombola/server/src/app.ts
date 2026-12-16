@@ -28,7 +28,7 @@ import { renderCardsPdf, sanitizeProfile, layoutInfo, DEFAULT_PROFILE, type Prin
 import { autoBackup, createBackupZip, validateBackup } from './backup.js';
 import { createDemo } from './demo.js';
 import { ASSETS, CLIENT_DIST } from './paths.js';
-import type { ControlState, PublicState } from '../../shared/types.js';
+import { MUSIC_SLOTS, type ControlState, type MusicSlot, type PublicState } from '../../shared/types.js';
 
 export interface ServerOptions {
   dataDir: string;
@@ -100,10 +100,10 @@ export function createTombolaServer(opts: ServerOptions) {
   const ctx: Ctx = { dataDir, uploadsDir, dbFile, db, engine, admin, firstPassword: auth.ensureAdminPassword(db, opts.adminPassword) };
 
   function safeUploadPath(rel: string): string | null {
-    if (!/^(prizes|numbers|branding)\/[\w-]+\.(png|jpg|webp|gif|mp3|wav|ogg|m4a)$/.test(rel)) return null;
+    if (!/^(prizes|numbers|branding|music)\/[\w-]+\.(png|jpg|webp|gif|mp3|wav|ogg|m4a)$/.test(rel)) return null;
     return path.join(uploadsDir, rel);
   }
-  function saveUpload(kind: 'prizes' | 'numbers' | 'branding', buf: Buffer, allowed: 'image' | 'audio'): string {
+  function saveUpload(kind: 'prizes' | 'numbers' | 'branding' | 'music', buf: Buffer, allowed: 'image' | 'audio'): string {
     if (!buf?.length) throw new GameError('File vuoto');
     const types = allowed === 'image' ? IMAGE_TYPES : AUDIO_TYPES;
     const t = types.find(([, test]) => test(buf));
@@ -267,6 +267,7 @@ export function createTombolaServer(opts: ServerOptions) {
       close: () => engine.closeGame(gid(), String(p.note ?? '')),
       annul: () => engine.annulAward(Number(p.awardId), String(p.reason ?? '')),
       display: () => engine.setDisplayFlags(p as never),
+      music: () => engine.musicCommand(String(p.action), Number(p.delta) || 0),
       selectGame: () => engine.selectGame(Number(p.gameId)),
       startGame: () => engine.startGame(Number(p.gameId)),
     };
@@ -422,6 +423,15 @@ export function createTombolaServer(opts: ServerOptions) {
     res.json(admin.exportNumbers());
   });
   A.post('/numbers-import', json, requireJson, wrap((req) => ({ imported: admin.importNumbers(req.body) })));
+
+  A.get('/music', wrap(() => engine.musicState()));
+  A.put('/music/:slot', rawBig, wrap((req) => {
+    const slot = String(req.params.slot) as MusicSlot;
+    if (!MUSIC_SLOTS.includes(slot)) throw new GameError('Musica sconosciuta');
+    const rel = saveUpload('music', req.body as Buffer, 'audio');
+    removeUpload(admin.setMusicTrack(slot, rel));
+  }));
+  A.delete('/music/:slot', wrap((req) => removeUpload(admin.setMusicTrack(String(req.params.slot) as MusicSlot, null))));
 
   A.get('/branding', wrap(() => engine.branding()));
   A.put('/branding', json, requireJson, wrap((req) => {
