@@ -64,12 +64,13 @@ export type StageType = 'waiting' | 'active' | 'check' | 'winner' | 'gift' | 'pa
 export type EffectKind = 'draw' | 'winner' | 'gift' | 'preview' | 'none';
 export type SpecialEvent = 'none' | 'clacson' | 'camioncino';
 
-export type MusicSlot = 'background' | 'win' | 'tombola';
-export const MUSIC_SLOTS: MusicSlot[] = ['background', 'win', 'tombola'];
+export type MusicSlot = 'background' | 'win' | 'tombola' | 'gift';
+export const MUSIC_SLOTS: MusicSlot[] = ['background', 'win', 'tombola', 'gift'];
 export const MUSIC_LABEL: Record<MusicSlot, string> = {
   background: 'Sottofondo della partita',
   win: 'Vincita (ambo, terno, quaterna, cinquina)',
   tombola: 'Tombola',
+  gift: 'Rivelazione del premio',
 };
 /** Musiche caricate (URL) e stato del sottofondo deciso dal telecomando. */
 export interface MusicState {

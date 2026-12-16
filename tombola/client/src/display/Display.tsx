@@ -122,10 +122,14 @@ export default function Display({ preview = false }: { preview?: boolean }) {
       sound(sfx.tada);
     } else if (s.effectKind === 'gift') {
       setAnims((a) => [...a.filter((x) => x.kind === 'truck'), { kind: 'gift', id, phase: 'closed' }]);
-      sound(() => sfx.drumroll(reduced ? 0.3 : 1.5));
+      // Con il brano "Rivelazione del premio" suona quello (sottofondo abbassato), altrimenti rullo e ta-da.
+      const giftTrack = pub.music.tracks.gift;
+      const useTrack = !!giftTrack && started && !muted;
+      if (useTrack) music.current?.playJingle(giftTrack!);
+      else sound(() => sfx.drumroll(reduced ? 0.3 : 1.5));
       later(reduced ? 300 : 1600, () => {
         setAnims((a) => a.map((x) => (x.id === id && x.kind === 'gift' ? { ...x, phase: 'open' } : x)));
-        sound(sfx.tada);
+        if (!useTrack) sound(sfx.tada);
       });
       later(reduced ? 600 : 4500, () => setAnims((a) => a.filter((x) => x.id !== id)));
     }

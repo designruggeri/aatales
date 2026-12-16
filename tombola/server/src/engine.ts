@@ -799,7 +799,7 @@ export class Engine {
   // ------------------------------------------------------------ musica
   musicTracks(): Record<MusicSlot, string | null> {
     const t = getSetting<Partial<Record<MusicSlot, string | null>>>(this.db, 'musicTracks', {});
-    return { background: t.background ?? null, win: t.win ?? null, tombola: t.tombola ?? null };
+    return { background: t.background ?? null, win: t.win ?? null, tombola: t.tombola ?? null, gift: t.gift ?? null };
   }
   musicState(): MusicState {
     const st = getSetting<Partial<Omit<MusicState, 'tracks'>>>(this.db, 'musicState', {});
@@ -809,6 +809,7 @@ export class Engine {
         background: tracks.background ? `/media/${tracks.background}` : null,
         win: tracks.win ? `/media/${tracks.win}` : null,
         tombola: tracks.tombola ? `/media/${tracks.tombola}` : null,
+        gift: tracks.gift ? `/media/${tracks.gift}` : null,
       },
       state: st.state ?? 'stopped',
       volume: typeof st.volume === 'number' ? st.volume : 0.6,

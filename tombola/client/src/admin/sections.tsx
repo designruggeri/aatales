@@ -1251,7 +1251,7 @@ function MusicBox({ ctx }: { ctx: AdminCtx }) {
     <div className="box music-box">
       <h2>Musiche della serata</h2>
       <p className="muted small">
-        MP3 (anche WAV, OGG, M4A), fino a 500 MB. Suonano solo dal tabellone, sempre con dissolvenza. Il <b>sottofondo</b> va a ciclo continuo e si avvia, mette in pausa e ferma dal telefono (pannello <i>Musica</i>), dove si regola anche il volume. Le musiche di <b>vincita</b> e di <b>tombola</b> partono da sole quando annunci il vincitore: il sottofondo si abbassa e poi risale. Se un brano manca, all'annuncio suona la fanfara sintetica.
+        MP3 (anche WAV, OGG, M4A), fino a 500 MB. Suonano solo dal tabellone, sempre con dissolvenza. Il <b>sottofondo</b> va a ciclo continuo e si avvia, mette in pausa e ferma dal telefono (pannello <i>Musica</i>), dove si regola anche il volume. Le musiche di <b>vincita</b> e di <b>tombola</b> partono da sole quando annunci il vincitore, quella di <b>rivelazione del premio</b> quando premi <i>Rivela premio</i>: il sottofondo si abbassa e poi risale. Se un brano manca, suonano gli effetti sintetici di sempre.
       </p>
       <div className="music-slots">
         {MUSIC_SLOTS.map((slot) => {

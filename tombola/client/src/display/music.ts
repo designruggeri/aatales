@@ -17,8 +17,10 @@ function fadeTo(a: HTMLAudioElement, target: number, ms: number, done?: () => vo
   const to = Math.max(0, Math.min(1, target));
   const t0 = performance.now();
   const step = (t: number) => {
-    const k = ms <= 0 ? 1 : Math.min(1, (t - t0) / ms);
-    a.volume = from + (to - from) * k;
+    // Il timestamp del fotogramma può precedere t0: senza il limite a 0 il volume esce da 0–1,
+    // il browser lancia un errore e la dissolvenza si ferma (brano bloccato a volume 0).
+    const k = ms <= 0 ? 1 : Math.max(0, Math.min(1, (t - t0) / ms));
+    a.volume = Math.max(0, Math.min(1, from + (to - from) * k));
     if (k < 1) fades.set(a, requestAnimationFrame(step));
     else {
       fades.delete(a);

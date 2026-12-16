@@ -581,9 +581,10 @@ describe('premi, display e persistenza', () => {
     expect(t.call(() => t.engine.musicCommand('play')).error).toMatch(/Nessuna musica di sottofondo/);
     t.admin.setMusicTrack('background', 'music/abc.mp3');
     t.admin.setMusicTrack('tombola', 'music/def.mp3');
+    t.admin.setMusicTrack('gift', 'music/ghi.mp3');
     expect(t.call(() => t.engine.musicCommand('play')).ok).toBe(true);
     let m = t.engine.publicState().music;
-    expect(m).toMatchObject({ state: 'playing', tracks: { background: '/media/music/abc.mp3', win: null, tombola: '/media/music/def.mp3' } });
+    expect(m).toMatchObject({ state: 'playing', tracks: { background: '/media/music/abc.mp3', win: null, tombola: '/media/music/def.mp3', gift: '/media/music/ghi.mp3' } });
     t.call(() => t.engine.musicCommand('pause'));
     expect(t.engine.controlState().music.state).toBe('paused');
     const stopBefore = t.engine.musicState().stopId;

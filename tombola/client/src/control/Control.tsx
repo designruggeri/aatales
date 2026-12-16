@@ -739,7 +739,7 @@ function PrizeBoard({ s, run, busy, online, confirm }: { s: ControlState; run: R
 /** Musica del tabellone: play/pausa e stop del sottofondo (con dissolvenza), volume a passi del 10%. */
 function MusicCard({ s, run, busy, online }: { s: ControlState; run: Run; busy: string | null; online: boolean }) {
   const m = s.music;
-  const any = m.tracks.background || m.tracks.win || m.tracks.tombola;
+  const any = m.tracks.background || m.tracks.win || m.tracks.tombola || m.tracks.gift;
   const disabled = !online || !!busy;
   const pct = Math.round(m.volume * 100);
   const status = m.state === 'playing' ? 'Sottofondo in riproduzione' : m.state === 'paused' ? 'Sottofondo in pausa' : 'Sottofondo fermo';
@@ -779,7 +779,7 @@ function MusicCard({ s, run, busy, online }: { s: ControlState; run: Run; busy: 
             </button>
           </div>
           <p className="hint left">
-            Stop ferma anche la musica di vincita. {m.tracks.win || m.tracks.tombola ? "All'annuncio di una vincita parte da sola la sua musica e il sottofondo si abbassa." : ''}
+            Stop ferma anche la musica di vincita. {m.tracks.win || m.tracks.tombola || m.tracks.gift ? "All'annuncio di una vincita e alla rivelazione del premio partono da sole le loro musiche e il sottofondo si abbassa." : ''}
             {s.display.muted ? ' Il tabellone è silenziato (Altre azioni).' : ''}
           </p>
         </>
