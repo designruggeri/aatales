@@ -75,6 +75,8 @@ export const MUSIC_LABEL: Record<MusicSlot, string> = {
 /** Musiche caricate (URL) e stato del sottofondo deciso dal telecomando. */
 export interface MusicState {
   tracks: Record<MusicSlot, string | null>;
+  /** Volume di base di ciascun brano, 0–1, impostato nel CMS. */
+  levels: Record<MusicSlot, number>;
   /** Stato del sottofondo. */
   state: 'playing' | 'paused' | 'stopped';
   /** Volume della musica, 0–1 (i suoni del gioco non cambiano). */

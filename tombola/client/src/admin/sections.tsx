@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, newCommandId } from '../lib/live';
 import { CardGrid } from '../lib/ui';
 import { matchAudioFiles } from '../lib/audioNames';
@@ -1239,6 +1239,44 @@ function MediaCell({ n, kind, path, ctx, accept }: { n: number; kind: 'image' | 
   );
 }
 
+/** Anteprima del brano al suo volume di base (in sala si somma il volume del telefono e del tabellone). */
+function LevelPreview({ url, level }: { url: string; level: number }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.volume = level;
+  }, [level]);
+  return <audio ref={ref} controls preload="none" src={url} onPlay={(e) => (e.currentTarget.volume = level)} />;
+}
+
+/** Cursore del volume di base: si salva da solo quando lo lasci. */
+function MusicLevel({ ctx, slot, level }: { ctx: AdminCtx; slot: MusicSlot; level: number }) {
+  const [v, setV] = useState(Math.round(level * 100));
+  useEffect(() => setV(Math.round(level * 100)), [level]);
+  const save = (pct: number) => {
+    if (pct === Math.round(level * 100)) return;
+    ctx.act(() => api(`/api/admin/music/${slot}/level`, { method: 'PUT', json: { level: pct / 100 } }), `Volume di base: ${pct}%`);
+  };
+  return (
+    <label className="music-level">
+      <span>
+        Volume di base <b>{v}%</b>
+      </span>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={5}
+        value={v}
+        aria-label={`Volume di base ${MUSIC_LABEL[slot]}`}
+        onChange={(e) => setV(Number(e.target.value))}
+        onPointerUp={(e) => save(Number((e.target as HTMLInputElement).value))}
+        onKeyUp={(e) => save(Number((e.target as HTMLInputElement).value))}
+        onBlur={(e) => save(Number(e.target.value))}
+      />
+    </label>
+  );
+}
+
 /** Le tre musiche della serata: si caricano qui e si comandano dal telefono. */
 function MusicBox({ ctx }: { ctx: AdminCtx }) {
   const [m, setM] = useState<MusicState | null>(null);
@@ -1251,7 +1289,7 @@ function MusicBox({ ctx }: { ctx: AdminCtx }) {
     <div className="box music-box">
       <h2>Musiche della serata</h2>
       <p className="muted small">
-        MP3 (anche WAV, OGG, M4A), fino a 500 MB. Suonano solo dal tabellone, sempre con dissolvenza. Il <b>sottofondo</b> va a ciclo continuo e si avvia, mette in pausa e ferma dal telefono (pannello <i>Musica</i>), dove si regola anche il volume. Le musiche di <b>vincita</b> e di <b>tombola</b> partono da sole quando annunci il vincitore, quella di <b>rivelazione del premio</b> quando premi <i>Rivela premio</i>: il sottofondo si abbassa e poi risale. Se un brano manca, suonano gli effetti sintetici di sempre.
+        MP3 (anche WAV, OGG, M4A), fino a 500 MB. Suonano solo dal tabellone, sempre con dissolvenza. Il <b>sottofondo</b> va a ciclo continuo e si avvia, mette in pausa e ferma dal telefono (pannello <i>Musica</i>), dove si regola anche il volume generale della musica. Il <b>volume di base</b> di ogni brano fissa quanto esce forte rispetto agli altri (es. sottofondo al 40%, tombola al 100%): non serve ritoccarlo durante la serata. Le musiche di <b>vincita</b> e di <b>tombola</b> partono da sole quando annunci il vincitore, quella di <b>rivelazione del premio</b> quando premi <i>Rivela premio</i>: il sottofondo si abbassa e poi risale. Se un brano manca, suonano gli effetti sintetici di sempre.
       </p>
       <div className="music-slots">
         {MUSIC_SLOTS.map((slot) => {
@@ -1259,7 +1297,8 @@ function MusicBox({ ctx }: { ctx: AdminCtx }) {
           return (
             <div key={slot} className={`music-slot ${url ? 'has' : ''}`}>
               <b>{MUSIC_LABEL[slot]}</b>
-              {url ? <audio controls preload="none" src={url} /> : <span className="muted small">Nessun brano caricato</span>}
+              {url ? <LevelPreview url={url} level={m.levels[slot]} /> : <span className="muted small">Nessun brano caricato</span>}
+              <MusicLevel ctx={ctx} slot={slot} level={m.levels[slot]} />
               <div className="row-actions">
                 <label className={`btn small ${busy ? 'disabled' : ''}`}>
                   {busy === slot ? 'Caricamento…' : url ? 'Sostituisci' : 'Carica'}

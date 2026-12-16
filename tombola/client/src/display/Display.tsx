@@ -73,8 +73,8 @@ export default function Display({ preview = false }: { preview?: boolean }) {
   const musicVolume = musicOn ? (pub?.music.volume ?? 0) * prefs.volume : 0;
   useEffect(() => {
     if (!pub) return;
-    music.current?.update(pub.music.tracks.background, started && !preview ? pub.music.state : 'stopped', musicVolume);
-  }, [pub?.music.tracks.background, pub?.music.state, musicVolume, started]); // eslint-disable-line react-hooks/exhaustive-deps
+    music.current?.update(pub.music.tracks.background, started && !preview ? pub.music.state : 'stopped', musicVolume, pub.music.levels.background);
+  }, [pub?.music.tracks.background, pub?.music.state, musicVolume, started, pub?.music.levels.background]); // eslint-disable-line react-hooks/exhaustive-deps
   const lastStop = useRef<number | null>(null);
   useEffect(() => {
     if (!pub) return;
@@ -116,7 +116,7 @@ export default function Display({ preview = false }: { preview?: boolean }) {
       setAnims((a) => [...a.filter((x) => x.kind === 'truck'), { kind: 'winner', id }]);
       // Con un brano caricato suona quello (tombola o vincita), altrimenti la fanfara sintetica.
       const track = s.award?.category === 'tombola' ? pub.music.tracks.tombola : pub.music.tracks.win;
-      if (track && started && !muted) music.current?.playJingle(track);
+      if (track && started && !muted) music.current?.playJingle(track, s.award?.category === 'tombola' ? pub.music.levels.tombola : pub.music.levels.win);
       else sound(sfx.winner);
       later(reduced ? 600 : 3500, () => setAnims((a) => a.filter((x) => x.id !== id)));
     } else if (s.effectKind === 'gift' || s.effectKind === 'preview') {
@@ -126,7 +126,7 @@ export default function Display({ preview = false }: { preview?: boolean }) {
       // Con il brano "Rivelazione del premio" suona quello (sottofondo abbassato), altrimenti rullo e ta-da.
       const giftTrack = pub.music.tracks.gift;
       const useTrack = !!giftTrack && started && !muted;
-      if (useTrack) music.current?.playJingle(giftTrack!);
+      if (useTrack) music.current?.playJingle(giftTrack!, pub.music.levels.gift);
       else sound(() => sfx.drumroll(reduced ? 0.3 : 1.5));
       later(reduced ? 300 : 1600, () => {
         setAnims((a) => a.map((x) => (x.id === id && x.kind === kind ? { ...x, phase: 'open' } : x)));

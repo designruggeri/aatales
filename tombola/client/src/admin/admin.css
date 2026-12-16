@@ -148,3 +148,6 @@
 .music-slot.has { border-style: solid; border-color: var(--busa-light); }
 .music-slot audio { width: 100%; height: 36px; }
 .music-slot .row-actions { margin-top: 0; }
+
+.music-level { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; }
+.music-level input { width: 100%; accent-color: var(--busa); }

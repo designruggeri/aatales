@@ -1,5 +1,6 @@
 // Musica del tabellone: sottofondo a ciclo e musiche di vincita, sempre con dissolvenze.
-// Il volume effettivo = volume della musica (dal telecomando) × volume del tabellone; il mute lo porta a zero.
+// Volume effettivo di un brano = volume di base del brano (CMS) × volume della musica (telefono) × volume del tabellone;
+// il mute lo porta a zero.
 
 const FADE_IN = 1500;
 const FADE_OUT = 1200;
@@ -36,6 +37,8 @@ export class MusicPlayer {
   private bgUrl: string | null = null;
   private state: 'playing' | 'paused' | 'stopped' = 'stopped';
   private volume = 0;
+  private bgLevel = 1;
+  private jingleLevel = 1;
   private ducked = false;
 
   constructor() {
@@ -45,12 +48,13 @@ export class MusicPlayer {
   }
 
   private bgTarget() {
-    return this.volume * (this.ducked ? DUCK : 1);
+    return this.volume * this.bgLevel * (this.ducked ? DUCK : 1);
   }
 
   /** Applica lo stato deciso dal telecomando (o il nuovo volume) con le dissolvenze. */
-  update(url: string | null, state: 'playing' | 'paused' | 'stopped', volume: number) {
+  update(url: string | null, state: 'playing' | 'paused' | 'stopped', volume: number, bgLevel = 1) {
     this.volume = volume;
+    this.bgLevel = bgLevel;
     if (url !== this.bgUrl) {
       this.bg.pause();
       this.bg.volume = 0;
@@ -76,12 +80,13 @@ export class MusicPlayer {
     } else if (this.state === 'stopped') {
       this.bg.currentTime = 0;
     }
-    if (this.jingle) fadeTo(this.jingle, this.volume, FADE_VOLUME);
+    if (this.jingle) fadeTo(this.jingle, this.volume * this.jingleLevel, FADE_VOLUME);
   }
 
   /** Musica di vincita: abbassa il sottofondo, suona il brano una volta, poi rialza il sottofondo. */
-  playJingle(url: string) {
+  playJingle(url: string, level = 1) {
     this.stopJingle();
+    this.jingleLevel = level;
     const j = new Audio(url);
     j.volume = 0;
     this.jingle = j;
@@ -97,7 +102,7 @@ export class MusicPlayer {
     j.addEventListener('error', end);
     void j
       .play()
-      .then(() => fadeTo(j, this.volume, 300))
+      .then(() => fadeTo(j, this.volume * this.jingleLevel, 300))
       .catch(end);
   }
 

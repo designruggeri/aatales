@@ -822,6 +822,12 @@ export class Engine {
     const t = getSetting<Partial<Record<MusicSlot, string | null>>>(this.db, 'musicTracks', {});
     return { background: t.background ?? null, win: t.win ?? null, tombola: t.tombola ?? null, gift: t.gift ?? null };
   }
+  /** Volume di base di ogni brano (CMS); 100% se non impostato. */
+  musicLevels(): Record<MusicSlot, number> {
+    const l = getSetting<Partial<Record<MusicSlot, number>>>(this.db, 'musicLevels', {});
+    const v = (x: unknown) => (typeof x === 'number' && x >= 0 && x <= 1 ? x : 1);
+    return { background: v(l.background), win: v(l.win), tombola: v(l.tombola), gift: v(l.gift) };
+  }
   musicState(): MusicState {
     const st = getSetting<Partial<Omit<MusicState, 'tracks'>>>(this.db, 'musicState', {});
     const tracks = this.musicTracks();
@@ -832,6 +838,7 @@ export class Engine {
         tombola: tracks.tombola ? `/media/${tracks.tombola}` : null,
         gift: tracks.gift ? `/media/${tracks.gift}` : null,
       },
+      levels: this.musicLevels(),
       state: st.state ?? 'stopped',
       volume: typeof st.volume === 'number' ? st.volume : 0.6,
       stopId: st.stopId ?? 0,

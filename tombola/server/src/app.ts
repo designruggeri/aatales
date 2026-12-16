@@ -431,6 +431,7 @@ export function createTombolaServer(opts: ServerOptions) {
     const rel = saveUpload('music', req.body as Buffer, 'audio');
     removeUpload(admin.setMusicTrack(slot, rel));
   }));
+  A.put('/music/:slot/level', json, requireJson, wrap((req) => ({ level: admin.setMusicLevel(String(req.params.slot) as MusicSlot, Number(req.body?.level)) })));
   A.delete('/music/:slot', wrap((req) => removeUpload(admin.setMusicTrack(String(req.params.slot) as MusicSlot, null))));
 
   A.get('/branding', wrap(() => engine.branding()));

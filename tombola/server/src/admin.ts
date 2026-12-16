@@ -563,6 +563,15 @@ export class Admin {
     }, { slot });
   }
 
+  /** Volume di base di un brano (0–100%, a passi del 5%). */
+  setMusicLevel(slot: MusicSlot, level: number): number {
+    if (!MUSIC_SLOTS.includes(slot)) throw new GameError('Musica sconosciuta');
+    if (!Number.isFinite(level)) throw new GameError('Volume non valido');
+    const v = Math.round(Math.min(1, Math.max(0, level)) * 20) / 20;
+    this.engine.mutate('admin', 'volume_musica', () => setSetting(this.db, 'musicLevels', { ...this.engine.musicLevels(), [slot]: v }), { slot, volume: `${Math.round(v * 100)}%` });
+    return v;
+  }
+
   // -------------------------------------------------------------- archivio
   winnersArchive(opts: { includeTest?: boolean } = {}) {
     return this.db

@@ -654,6 +654,17 @@ describe('premi, display e persistenza', () => {
     expect(t.engine.publicState().stage.award).toMatchObject({ winnerName: 'Vince', category: 'ambo' });
   });
 
+  it('volume di base dei brani: 100% se non impostato, limitato a 0–100% a passi del 5%', () => {
+    const t = setup();
+    expect(t.engine.musicState().levels).toEqual({ background: 1, win: 1, tombola: 1, gift: 1 });
+    expect(t.admin.setMusicLevel('background', 0.42)).toBe(0.4);
+    expect(t.admin.setMusicLevel('tombola', 3)).toBe(1);
+    expect(t.admin.setMusicLevel('win', -1)).toBe(0);
+    expect(t.engine.publicState().music.levels).toEqual({ background: 0.4, win: 0, tombola: 1, gift: 1 });
+    expect(() => t.admin.setMusicLevel('altro' as never, 0.5)).toThrow(/sconosciuta/);
+    expect(() => t.admin.setMusicLevel('gift', Number.NaN)).toThrow(/non valido/);
+  });
+
   it('prova: la partita di test si azzera, quella reale no', () => {
     const t = setup();
     t.start();

@@ -256,6 +256,10 @@ describe('musiche', () => {
     pub = await (await fetch(`${base}/api/public/state`)).json();
     expect(pub.music).toMatchObject({ state: 'playing', volume: 0.7 });
     expect((await control('music', { action: 'boh' })).body.ok).toBe(false);
+    const lv = await adminFetch('/api/admin/music/background/level', { method: 'PUT', body: JSON.stringify({ level: 0.35 }) });
+    expect((await lv.json()).level).toBe(0.35);
+    pub = await (await fetch(`${base}/api/public/state`)).json();
+    expect(pub.music.levels.background).toBe(0.35);
     await adminFetch('/api/admin/music/background', { method: 'DELETE' });
     pub = await (await fetch(`${base}/api/public/state`)).json();
     expect(pub.music).toMatchObject({ state: 'stopped', tracks: { background: null } });
