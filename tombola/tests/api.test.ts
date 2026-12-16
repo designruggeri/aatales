@@ -182,8 +182,14 @@ describe('API e sicurezza', () => {
     expect(terno.hasImage).toBe(true);
     expect((await fetch(`${base}/api/public/preview/${terno.id}/image`)).status).toBe(404);
     expect((await control('preview', { prizeId: terno.id })).body.ok).toBe(true);
-    const pub = await (await fetch(`${base}/api/public/state`)).json();
-    expect(pub.stage.preview.imageUrl).toBe(`/api/public/preview/${terno.id}/image`);
+    let pub = await (await fetch(`${base}/api/public/state`)).json();
+    // L'indirizzo contiene il file caricato: un'immagine diversa ha sempre un indirizzo diverso (niente cache sbagliata).
+    expect(pub.stage.preview.imageUrl).toMatch(new RegExp(`^/api/public/preview/${terno.id}/image\\?v=[\\w-]{8,}$`));
+    const before = pub.stage.preview.imageUrl;
+    const png = fs.readFileSync(path.join(process.cwd(), 'assets/img/camioncino.png'));
+    await adminFetch(`/api/admin/prizes/${terno.id}/image`, { method: 'PUT', body: png, headers: { 'content-type': 'application/octet-stream' } });
+    pub = await (await fetch(`${base}/api/public/state`)).json();
+    expect(pub.stage.preview.imageUrl).not.toBe(before);
     const img = await fetch(base + pub.stage.preview.imageUrl);
     expect(img.status).toBe(200);
     expect(img.headers.get('content-type')).toBe('image/png');

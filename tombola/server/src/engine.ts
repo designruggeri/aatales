@@ -32,6 +32,15 @@ import {
   type VerifyReport,
 } from '../../shared/types.js';
 
+/**
+ * Parte variabile degli indirizzi delle immagini: il nome (unico) del file caricato.
+ * I numeri di premi e vincite si riusano dopo un'eliminazione o un azzeramento: senza questa parte
+ * il browser del tabellone mostrerebbe l'immagine rimasta in memoria di un altro premio.
+ */
+export function imageVersion(rel: string | null | undefined): string {
+  return rel ? (rel.split('/').pop() ?? '').replace(/\.\w+$/, '') : '';
+}
+
 /** Pausa fra l'annuncio del vincitore e la rivelazione automatica del premio. */
 export const AUTO_REVEAL_MS = 6000;
 
@@ -890,7 +899,7 @@ export class Engine {
     };
   }
 
-  private publicAward(awardId: number): (PublicAward & { prizeId: number; status: string; prizeTitle: string; prizeVisible: boolean; prizeDescription: string; hasImage: boolean }) | null {
+  private publicAward(awardId: number): (PublicAward & { prizeId: number; status: string; prizeTitle: string; prizeVisible: boolean; prizeDescription: string; hasImage: boolean; imageVersion: string }) | null {
     const r = this.db
       .prepare(
         `SELECT a.*, COALESCE(c.code, (SELECT cl.card_code FROM claims cl WHERE cl.id=a.claim_id), '') AS code, (a.card_id IS NULL) AS manual, p.title, p.description, p.visible, p.image_path FROM awards a
@@ -911,6 +920,7 @@ export class Engine {
       prizeDescription: String(r.description ?? ''),
       prizeVisible: !!r.visible,
       hasImage: !!r.image_path,
+      imageVersion: imageVersion(r.image_path as string | null),
     };
   }
 
@@ -953,7 +963,7 @@ export class Engine {
         award = { awardId: a.awardId, category: a.category, cardCode: a.cardCode, row: a.row, winnerName: a.winnerName, manual: a.manual };
         if (s.type === 'gift' && a.status === 'revealed') {
           prize = a.prizeVisible
-            ? { title: a.prizeTitle, description: a.prizeDescription, imageUrl: a.hasImage ? `/api/public/award/${a.awardId}/image` : null }
+            ? { title: a.prizeTitle, description: a.prizeDescription, imageUrl: a.hasImage ? `/api/public/award/${a.awardId}/image?v=${a.imageVersion}` : null }
             : { title: 'Premio a sorpresa', description: 'Lo consegna il conduttore', imageUrl: null };
         }
       }
@@ -1004,7 +1014,7 @@ export class Engine {
       | undefined;
     if (!p) return null;
     if (!p.visible) return { category: p.category, title: 'Premio a sorpresa', description: '', imageUrl: null };
-    return { category: p.category, title: p.title, description: p.description, imageUrl: p.image_path ? `/api/public/preview/${p.id}/image` : null };
+    return { category: p.category, title: p.title, description: p.description, imageUrl: p.image_path ? `/api/public/preview/${p.id}/image?v=${imageVersion(p.image_path)}` : null };
   }
 
   /** Id del premio in presentazione nella partita corrente (per servirne l'immagine al tabellone). */

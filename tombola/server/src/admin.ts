@@ -1,6 +1,6 @@
 // Operazioni del CMS: serate, partite, premi, attivazione cartelle, numeri, impostazioni.
 import { audit, getSetting, setSetting, type DB } from './db.js';
-import { GameError, type Engine, type Branding } from './engine.js';
+import { GameError, imageVersion, type Engine, type Branding } from './engine.js';
 import { resolveCodes } from './cards.js';
 import {
   CATEGORY_LABEL,
@@ -387,6 +387,7 @@ export class Admin {
       visible: !!p.visible,
       reserve: !!p.reserve,
       hasImage: !!p.image_path,
+      imageVersion: imageVersion(p.image_path as string | null),
     }));
   }
 

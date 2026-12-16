@@ -203,6 +203,8 @@ export interface PrizeView {
   visible: boolean;
   reserve: boolean;
   hasImage: boolean;
+  /** Cambia a ogni immagine caricata: va nell'indirizzo per non mostrare immagini vecchie dalla cache. */
+  imageVersion: string;
 }
 
 export interface PrizeBoardItem {

@@ -570,7 +570,6 @@ export function PrizesSection({ ctx }: { ctx: AdminCtx }) {
   const game = ctx.games.find((g) => g.id === ctx.gameId);
   const prizes = useGamePrizes(ctx.gameId, ctx.version);
   const [edit, setEdit] = useState<(typeof emptyPrize & { id?: number }) | null>(null);
-  const [bust, setBust] = useState(0);
   const totals = CATEGORIES.map((c) => ({
     c,
     total: prizes.filter((p) => p.category === c && !p.reserve).reduce((s, p) => s + p.quantity, 0),
@@ -608,14 +607,14 @@ export function PrizesSection({ ctx }: { ctx: AdminCtx }) {
                 <td>{i + 1}</td>
                 <td>
                   <label className="thumb" title="Carica immagine">
-                    {p.hasImage ? <img src={`/api/admin/prizes/${p.id}/image?v=${bust}`} alt="" /> : <span>+ foto</span>}
+                    {p.hasImage ? <img src={`/api/admin/prizes/${p.id}/image?v=${p.imageVersion}`} alt="" /> : <span>+ foto</span>}
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp,image/gif"
                       hidden
                       onChange={(e) => {
                         const f = e.target.files?.[0];
-                        if (f) ctx.act(() => upload(`/api/admin/prizes/${p.id}/image`, f), 'Immagine caricata').then(() => setBust((b) => b + 1));
+                        if (f) ctx.act(() => upload(`/api/admin/prizes/${p.id}/image`, f), 'Immagine caricata');
                       }}
                     />
                   </label>
