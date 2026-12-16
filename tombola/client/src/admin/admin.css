@@ -64,7 +64,9 @@
 .tbl tr.current td { background: #f1fae9; }
 .tbl tr.reserve td { background: #fffaf0; }
 .tbl tr.annulled td { opacity: .5; text-decoration: line-through; }
-.tbl .actions { display: flex; flex-wrap: wrap; gap: 4px; }
+/* La cella resta una cella di tabella (con display:flex uscirebbe dalla griglia e sfaserebbe la riga). */
+.tbl td.actions { line-height: 0; }
+.tbl td.actions > * { margin: 2px 4px 2px 0; line-height: normal; vertical-align: middle; }
 .danger-text { color: var(--danger) !important; }
 .ev-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .ev-head h2 { margin: 0; }
