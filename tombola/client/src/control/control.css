@@ -30,7 +30,9 @@
 .ctl-card .link { background: none; border: none; color: var(--busa-dark); text-decoration: underline; font-weight: 700; font-size: 13px; min-height: 40px; }
 .ctl-warn { background: #fff0db; color: #6b3a00; border-left: 5px solid var(--accent-2); padding: 10px 12px; border-radius: 10px; margin: 10px 0; font-weight: 700; font-size: 15px; }
 
-.verify-form { display: flex; flex-direction: column; gap: 8px; }
+.verify-form { display: flex; gap: 8px; }
+.verify-form input { flex: 1; min-width: 0; }
+.verify-form .btn { flex: none; padding: 0 16px; }
 .verify-form input, .ctl input.name, .ctl select { min-height: 52px; border: 2px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 20px; font-weight: 700; letter-spacing: .04em; background: #fff; width: 100%; }
 .ctl select { font-size: 16px; letter-spacing: 0; min-height: 44px; }
 .verify-form .btn { min-height: 52px; }
@@ -41,6 +43,7 @@
 .rows, .claims, .awards { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .rows li, .claims li, .awards li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--bg); font-size: 15px; }
 .rows li.ok { background: #e3f6d8; font-weight: 700; }
+.rows li.no { padding: 4px 10px; font-size: 13px; color: var(--muted); }
 .rows .btn { min-height: 48px; width: 100%; }
 .claims li.valid { background: #e3f6d8; }
 .claims li.rejected { background: #fde4e1; }
@@ -53,7 +56,15 @@
 .awards .btns { display: flex; gap: 6px; }
 .awards .btn.small, .claims .btn.small { min-height: 44px; min-width: 48px; }
 .awards .none { color: var(--muted); }
-.check-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.check-actions {
+  /* Sempre a portata di pollice: restano agganciati in fondo, sopra la barra delle schede. */
+  position: sticky; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); z-index: 6;
+  display: flex; gap: 8px; margin: 14px -14px -14px; padding: 10px 14px; background: #fff;
+  border-radius: 0 0 18px 18px; box-shadow: 0 -6px 14px rgba(0,0,0,.08);
+}
+.check-actions .btn.huge { flex: 2; min-height: 54px; font-size: 18px; }
+.check-actions .btn.secondary { min-height: 54px; }
+.check-actions .btn.secondary { flex: 1; }
 .check-actions .btn.secondary { min-height: 56px; }
 .tie { border: 2px dashed var(--accent-2); border-radius: 14px; padding: 12px; margin-top: 12px; }
 .tie p { margin: 4px 0 10px; font-size: 14px; }
@@ -73,8 +84,6 @@
 .ctl-draws span.first { background: var(--accent); color: #fff; }
 .ctl-draws .none { width: auto; background: none; color: var(--muted); font-weight: 400; }
 
-.ctl-more { margin-top: 26px; background: #fff; border-radius: 18px; padding: 6px 14px; }
-.ctl-more summary { min-height: 52px; display: flex; align-items: center; font-weight: 900; color: var(--busa-deep); cursor: pointer; }
 .more-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .more-grid .btn { min-height: 52px; font-size: 14px; }
 /* Le azioni distruttive stanno lontano da "Estrai", in fondo alla pagina. */
@@ -83,7 +92,6 @@
 .switch { display: flex; gap: 8px; }
 .switch .btn { min-height: 44px; }
 
-.ctl-board summary { min-height: 48px; display: flex; align-items: center; gap: 8px; font-weight: 900; color: var(--busa-deep); cursor: pointer; }
 .ctl-board ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .pb-row { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; border: 2px solid var(--busa); background: #fff; text-align: left; font-size: 15px; color: var(--ink); }
 button.pb-row:disabled { opacity: .5; }
@@ -111,3 +119,31 @@ button.pb-row:disabled { opacity: .5; }
 .vol-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--busa-light); transition: width .3s; }
 .vol-bar b { position: relative; font-size: 18px; color: var(--busa-deep); }
 .hint.left { text-align: left; font-weight: 400; }
+
+/* Schede in basso: Gioco, Premi, Musica, Altro */
+.ctl { --tabbar-h: 64px; }
+.ctl.has-tabs { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 16px); }
+.ctl-tabs {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; justify-content: center;
+  padding: 0 0 env(safe-area-inset-bottom); background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(0,0,0,.06);
+}
+.ctl-tabs button { position: relative; flex: 1; max-width: 130px; height: var(--tabbar-h); border: none; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--muted); font-weight: 700; font-size: 12px; }
+.ctl-tabs button .ico { font-size: 22px; line-height: 1; }
+.ctl-tabs button.on { color: var(--busa-dark); }
+.ctl-tabs button.on::before { content: ''; position: absolute; top: 0; left: 22%; right: 22%; height: 4px; border-radius: 0 0 4px 4px; background: var(--busa); }
+.ctl-tabs .badge { position: absolute; top: 6px; left: calc(50% + 8px); min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 12px; line-height: 20px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.ctl-last .prev { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.ctl-last .prev i { font-style: normal; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--busa-tint); font-weight: 900; font-size: 13px; color: var(--busa-deep); }
+.ctl-board h3 { margin-bottom: 2px; }
+.countdown { margin: 0 0 4px; text-align: center; font-weight: 700; color: var(--busa-dark); }
+.ctl-more { margin-top: 12px; }
+.zone-title { margin-top: 22px !important; }
+.ctl-more .danger-zone { margin-top: 8px; }
+
+.ctl-last.compact { padding: 8px 12px; gap: 12px; align-items: center; }
+.ctl-last.compact .ctl-ball { width: 48px; height: 48px; font-size: 24px; }
+.ctl-last.compact .lbl { font-size: 12px; text-transform: uppercase; font-weight: 900; color: var(--muted); }
+.rows { display: flex; flex-direction: column; }
+.rows li.grid { background: none; padding: 4px 0; display: block; }
+.ctl-card.check h3 .pill { font-size: 12px; }

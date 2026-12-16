@@ -586,6 +586,16 @@ export function createTombolaServer(opts: ServerOptions) {
     ws.on('close', () => clients.delete(c));
     send(c, snapshot());
   });
+  // Rivelazione automatica del premio dopo l'annuncio: la decide il server, anche se il tabellone si riconnette.
+  const autoReveal = setInterval(() => {
+    try {
+      const awardId = engine.dueAutoReveal();
+      if (awardId) engine.mutate('sistema', 'premio_rivelato_automaticamente', () => engine.reveal(awardId), { awardId });
+    } catch (e) {
+      if (!(e instanceof GameError)) log(`Rivelazione automatica non riuscita: ${(e as Error).message}`);
+    }
+  }, 400);
+
   const heartbeat = setInterval(() => {
     for (const c of clients) {
       if (!c.alive) {
@@ -615,6 +625,7 @@ export function createTombolaServer(opts: ServerOptions) {
     close: () =>
       new Promise<void>((resolve) => {
         clearInterval(heartbeat);
+        clearInterval(autoReveal);
         for (const c of clients) c.ws.terminate();
         wss.close();
         server.close(() => {

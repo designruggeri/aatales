@@ -68,6 +68,14 @@ function Remote({ token, initialVerify }: { token: string | null; initialVerify:
   const now = useNow(200);
   const s = live.ctl;
   const online = live.status === 'online';
+  const [tab, setTab] = useState<Tab>('gioco');
+  // Verifica, annuncio e rivelazione richiedono il conduttore: si torna da soli alla scheda Gioco.
+  useEffect(() => {
+    if (s && (s.stageType === 'check' || s.stageType === 'winner' || s.stageType === 'gift')) {
+      setTab('gioco');
+      window.scrollTo(0, 0);
+    }
+  }, [s?.stageType]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = async <T,>(type: string, payload: unknown = {}, okText?: string): Promise<CommandResponse<T> | null> => {
     if (busy) return null; // niente doppi tocchi mentre un comando è in viaggio
@@ -98,9 +106,18 @@ function Remote({ token, initialVerify }: { token: string | null; initialVerify:
   const draws = game?.draws ?? [];
   const waitMs = s ? Math.max(0, s.drawReadyAt - (now + live.offset)) : 0;
   const canDraw = !!s?.canDraw && waitMs <= 0 && online && !busy;
+  const pending = s?.awards.filter((a) => a.status === 'assigned') ?? [];
+  const leftToWin = s ? s.prizeBoard.reduce((n, p) => n + Math.max(0, p.quantity - p.won.length), 0) : 0;
+
+  const tabs: { id: Tab; label: string; icon: string; badge?: string | number }[] = [
+    { id: 'gioco', label: 'Gioco', icon: '🎱', badge: s?.stageType === 'check' ? '!' : undefined },
+    { id: 'premi', label: 'Premi', icon: '🎁', badge: pending.length || undefined },
+    { id: 'musica', label: 'Musica', icon: '♫', badge: s?.music.state === 'playing' ? '▶' : undefined },
+    { id: 'altro', label: 'Altro', icon: '⋯' },
+  ];
 
   return (
-    <div className="ctl">
+    <div className="ctl has-tabs">
       {toasts}
       {modal}
       <header className="ctl-head">
@@ -119,110 +136,138 @@ function Remote({ token, initialVerify }: { token: string | null; initialVerify:
         <div className="ctl-card">Nessuna partita selezionata: preparala dal CMS sul portatile.</div>
       ) : (
         <>
-          <LastNumber s={s} />
+          {tab === 'gioco' && (
+            <section role="tabpanel" aria-label="Gioco">
+              <LastNumber s={s} />
 
-          {game.status === 'setup' && (
-            <div className="ctl-card">
-              <p>La partita non è ancora iniziata.</p>
-              <button
-                className="btn huge"
-                disabled={!online || !!busy}
-                onClick={async () => {
-                  const ok = await confirm({
-                    title: `Avviare “${game.name}”?`,
-                    body: (
-                      <>
-                        <p>All'avvio le regole vengono congelate:</p>
-                        <ul>{rulesSummary(game.rules).map((r) => <li key={r}>{r}</li>)}</ul>
-                      </>
-                    ),
-                    confirmLabel: 'Avvia partita',
-                  });
-                  if (ok !== null) run('startGame', { gameId: game.id }, 'Partita avviata');
-                }}
-              >
-                Avvia partita
-              </button>
-            </div>
-          )}
-
-          {game.status === 'active' && (s.stageType === 'active' || s.stageType === 'waiting' || s.stageType === 'preview') && (
-            <div className="ctl-main">
-              <button className="btn huge draw" disabled={!canDraw} onClick={() => run('draw', { expectedCount: draws.length })}>
-                {busy === 'draw' ? 'Estrazione…' : 'Estrai numero'}
-              </button>
-              <p className="hint">{!s.canDraw ? s.drawBlockReason : waitMs > 0 ? 'Animazione in corso…' : ' '}</p>
-              <button className="btn huge warn" disabled={!online || !!busy || draws.length === 0} onClick={() => run('openCheck', {}, 'Estrazioni in pausa: verifica')}>
-                Vincita dichiarata / Pausa
-              </button>
-            </div>
-          )}
-
-          {game.status === 'active' && s.stageType === 'check' && s.check && (
-            <CheckPanel s={s} run={run} busy={busy} online={online} token={token} confirm={confirm} initialCode={initialVerify} />
-          )}
-
-          {(s.stageType === 'winner' || s.stageType === 'gift') && <AnnouncePanel s={s} run={run} busy={busy} online={online} />}
-
-          {s.stageType === 'pause' && game.status === 'active' && (
-            <div className="ctl-main">
-              <p className="hint big">Gioco in pausa</p>
-              <button className="btn huge" disabled={!online || !!busy} onClick={() => run('resume')}>
-                Riprendi
-              </button>
-            </div>
-          )}
-          {s.stageType === 'final' && (
-            <div className="ctl-main">
-              <p className="hint big">Il tabellone mostra il riepilogo finale.</p>
-              {game.status === 'active' && (
-                <button className="btn huge" disabled={!online || !!busy} onClick={() => run('resume')}>
-                  Torna al gioco
-                </button>
+              {game.status === 'setup' && (
+                <div className="ctl-card">
+                  <p>La partita non è ancora iniziata.</p>
+                  <button
+                    className="btn huge"
+                    disabled={!online || !!busy}
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: `Avviare “${game.name}”?`,
+                        body: (
+                          <>
+                            <p>All'avvio le regole vengono congelate:</p>
+                            <ul>{rulesSummary(game.rules).map((r) => <li key={r}>{r}</li>)}</ul>
+                          </>
+                        ),
+                        confirmLabel: 'Avvia partita',
+                      });
+                      if (ok !== null) run('startGame', { gameId: game.id }, 'Partita avviata');
+                    }}
+                  >
+                    Avvia partita
+                  </button>
+                </div>
               )}
-            </div>
+
+              {game.status === 'active' && (s.stageType === 'active' || s.stageType === 'waiting' || s.stageType === 'preview') && (
+                <div className="ctl-main">
+                  <button className="btn huge draw" disabled={!canDraw} onClick={() => run('draw', { expectedCount: draws.length })}>
+                    {busy === 'draw' ? 'Estrazione…' : 'Estrai numero'}
+                  </button>
+                  <p className="hint">{!s.canDraw ? s.drawBlockReason : waitMs > 0 ? 'Animazione in corso…' : s.stageType === 'preview' ? 'Premio in mostra: si chiude alla prossima estrazione' : ' '}</p>
+                  <button className="btn huge warn" disabled={!online || !!busy || draws.length === 0} onClick={() => run('openCheck', {}, 'Estrazioni in pausa: verifica')}>
+                    Vincita dichiarata / Pausa
+                  </button>
+                </div>
+              )}
+
+              {game.status === 'active' && s.stageType === 'check' && s.check && (
+                <CheckPanel s={s} run={run} busy={busy} online={online} token={token} confirm={confirm} initialCode={initialVerify} />
+              )}
+
+              {(s.stageType === 'winner' || s.stageType === 'gift') && <AnnouncePanel s={s} run={run} busy={busy} online={online} now={now + live.offset} />}
+
+              {s.stageType === 'pause' && game.status === 'active' && (
+                <div className="ctl-main">
+                  <p className="hint big">Gioco in pausa</p>
+                  <button className="btn huge" disabled={!online || !!busy} onClick={() => run('resume')}>
+                    Riprendi
+                  </button>
+                </div>
+              )}
+              {s.stageType === 'final' && (
+                <div className="ctl-main">
+                  <p className="hint big">Il tabellone mostra il riepilogo finale.</p>
+                  {game.status === 'active' && (
+                    <button className="btn huge" disabled={!online || !!busy} onClick={() => run('resume')}>
+                      Torna al gioco
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {s.warnings.map((w) => (
+                <div key={w} className="ctl-warn">{w}</div>
+              ))}
+
+              {pending.length > 0 && <AwardsList s={s} run={run} busy={busy} online={online} token={token} confirm={confirm} mode="pending" />}
+            </section>
           )}
 
-          <MusicCard s={s} run={run} busy={busy} online={online} />
+          {tab === 'premi' && (
+            <section role="tabpanel" aria-label="Premi">
+              {s.prizeBoard.length > 0 ? (
+                <PrizeBoard s={s} run={run} busy={busy} online={online} confirm={confirm} />
+              ) : (
+                <div className="ctl-card">Nessun premio in palio: aggiungili dal CMS.</div>
+              )}
+              <AwardsList s={s} run={run} busy={busy} online={online} token={token} confirm={confirm} mode="all" />
+            </section>
+          )}
 
-          {game.status !== 'closed' && s.prizeBoard.length > 0 && <PrizeBoard s={s} run={run} busy={busy} online={online} confirm={confirm} />}
+          {tab === 'musica' && (
+            <section role="tabpanel" aria-label="Musica">
+              <MusicCard s={s} run={run} busy={busy} online={online} />
+            </section>
+          )}
 
-          {s.warnings.map((w) => (
-            <div key={w} className="ctl-warn">{w}</div>
-          ))}
+          {tab === 'altro' && (
+            <section role="tabpanel" aria-label="Altro">
+              <MoreActions s={s} run={run} busy={busy} online={online} confirm={confirm} />
+            </section>
+          )}
 
-          <AwardsList s={s} run={run} busy={busy} online={online} token={token} confirm={confirm} />
-
-          <div className="ctl-card">
-            <h3>Premi rimasti</h3>
-            <div className="ctl-prizes">
-              {s.categories.map((c) => (
-                <span key={c.category} className={c.remaining ? '' : 'done'}>
-                  {CATEGORY_PLURAL[c.category]} <b>{c.remaining}</b>/{c.total}
-                </span>
-              ))}
-            </div>
-            <h3>Ultime estrazioni</h3>
-            <div className="ctl-draws">
-              {draws.slice(-12).reverse().map((n, i) => (
-                <span key={n} className={i === 0 ? 'first' : ''}>{n}</span>
-              ))}
-              {!draws.length && <span className="none">nessuna</span>}
-            </div>
-          </div>
-
-          <MoreActions s={s} run={run} busy={busy} online={online} confirm={confirm} />
+          <nav className="ctl-tabs" role="tablist" aria-label="Sezioni del telecomando">
+            {tabs.map((t) => (
+              <button key={t.id} role="tab" aria-selected={tab === t.id} aria-label={t.label} className={tab === t.id ? 'on' : ''} onClick={() => {
+                setTab(t.id);
+                window.scrollTo(0, 0);
+              }}>
+                <span className="ico" aria-hidden="true">{t.icon}</span>
+                <span className="lbl">{t.label}</span>
+                {t.badge !== undefined && <span className="badge">{t.badge}</span>}
+              </button>
+            ))}
+            <span className="sr-only">{leftToWin} premi da vincere</span>
+          </nav>
         </>
       )}
     </div>
   );
 }
 
+type Tab = 'gioco' | 'premi' | 'musica' | 'altro';
 type Run = <T>(type: string, payload?: unknown, okText?: string) => Promise<CommandResponse<T> | null>;
 type Confirm = ReturnType<typeof useConfirm>[0];
 
 function LastNumber({ s }: { s: ControlState }) {
   const n = s.lastNumber;
+  const prev = (s.game?.draws ?? []).slice(-7, -1).reverse();
+  // In verifica serve spazio per la cartella: basta il numero.
+  if (s.stageType === 'check') {
+    return (
+      <div className="ctl-last compact">
+        <div className="ctl-ball">{n ? n.number : '–'}</div>
+        <span className="lbl">Ultimo numero · estrazioni in pausa</span>
+      </div>
+    );
+  }
   return (
     <div className="ctl-last">
       <div className="ctl-ball">{n ? n.number : '–'}</div>
@@ -231,6 +276,13 @@ function LastNumber({ s }: { s: ControlState }) {
         {n?.traditional && <span className="trad">{n.traditional}</span>}
         {n?.busaText && <span className="busa">{n.busaText}</span>}
         {n?.hostJoke && <span className="joke">🎤 {n.hostJoke}</span>}
+        {prev.length > 0 && (
+          <span className="prev" aria-label="Estrazioni precedenti">
+            {prev.map((x) => (
+              <i key={x}>{x}</i>
+            ))}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -284,7 +336,9 @@ function CheckPanel(props: { s: ControlState; run: Run; busy: string | null; onl
 
   return (
     <div className="ctl-card check">
-      <h3>Verifica · estrazione n. {check.drawIdx} (ultimo numero {last ?? '–'})</h3>
+      <h3>
+        Verifica sul numero {last ?? '–'} <span className="pill">estrazione n. {check.drawIdx}</span>
+      </h3>
       <form
         className="verify-form"
         onSubmit={(e) => {
@@ -300,8 +354,8 @@ function CheckPanel(props: { s: ControlState; run: Run; busy: string | null; onl
           autoComplete="off"
           aria-label="Codice cartella"
         />
-        <button className="btn" type="submit" disabled={!code.trim()}>
-          Verifica cartella
+        <button className="btn" type="submit" disabled={!code.trim()} aria-label="Verifica cartella">
+          Verifica
         </button>
       </form>
       {err && <p className="err">{err}</p>}
@@ -310,15 +364,15 @@ function CheckPanel(props: { s: ControlState; run: Run; busy: string | null; onl
           <p className={`msg ${report.active ? '' : 'bad'}`}>
             <b>{report.code}</b> · {report.message}
           </p>
-          {report.matrix && <CardGrid matrix={report.matrix} drawn={drawsAtCheck} last={report.lastNumber} />}
           {report.found && report.active && (
             <>
+              {/* Prima ciò che si tocca (nome e Dichiara), poi la cartella e le righe senza vincita. */}
               {(report.rows.some((r) => r.qualifies) || report.tombola.qualifies) && (
                 <input className="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome del vincitore (facoltativo)" maxLength={60} />
               )}
               <ul className="rows">
-                {report.rows.map((r) => (
-                  <li key={r.row} className={r.qualifies ? 'ok' : ''}>
+                {[...report.rows].sort((a, b) => Number(!!b.qualifies) - Number(!!a.qualifies)).map((r) => (
+                  <li key={r.row} className={r.qualifies ? 'ok' : 'no'} style={{ order: r.qualifies ? 0 : 2 }}>
                     <span>
                       Riga {r.row}: {r.count}/5 · {r.reason}
                     </span>
@@ -329,7 +383,7 @@ function CheckPanel(props: { s: ControlState; run: Run; busy: string | null; onl
                     )}
                   </li>
                 ))}
-                <li className={report.tombola.qualifies ? 'ok' : ''}>
+                <li className={report.tombola.qualifies ? 'ok' : 'no'} style={{ order: report.tombola.qualifies ? 0 : 2 }}>
                   <span>
                     Tombola: {report.tombola.count}/15 · {report.tombola.reason}
                   </span>
@@ -339,9 +393,15 @@ function CheckPanel(props: { s: ControlState; run: Run; busy: string | null; onl
                     </button>
                   )}
                 </li>
+                {report.matrix && (
+                  <li className="grid" style={{ order: 1 }}>
+                    <CardGrid matrix={report.matrix} drawn={drawsAtCheck} last={report.lastNumber} />
+                  </li>
+                )}
               </ul>
             </>
           )}
+          {report.matrix && !(report.found && report.active) && <CardGrid matrix={report.matrix} drawn={drawsAtCheck} last={report.lastNumber} />}
         </div>
       )}
 
@@ -551,9 +611,10 @@ function TieResolver({ tie, s, run, disabled, confirm }: { tie: TieGroupView; s:
   );
 }
 
-function AnnouncePanel({ s, run, busy, online }: { s: ControlState; run: Run; busy: string | null; online: boolean }) {
+function AnnouncePanel({ s, run, busy, online, now }: { s: ControlState; run: Run; busy: string | null; online: boolean; now: number }) {
   const a = s.awards.find((x) => x.id === s.stageAwardId);
   const disabled = !online || !!busy;
+  const secs = s.autoRevealAt ? Math.max(0, Math.ceil((s.autoRevealAt - now) / 1000)) : 0;
   return (
     <div className="ctl-card announce">
       <h3>{s.stageType === 'winner' ? 'Annuncio del vincitore' : 'Premio rivelato'}</h3>
@@ -568,8 +629,11 @@ function AnnouncePanel({ s, run, busy, online }: { s: ControlState; run: Run; bu
       <div className="grid2">
         {s.stageType === 'winner' && a && (
           <>
+            <p className="countdown" aria-live="polite">
+              {secs > 0 ? <>Il premio si rivela da solo tra <b>{secs} s</b></> : 'Rivelazione del premio…'}
+            </p>
             <button className="btn huge" disabled={disabled} onClick={() => run('reveal', { awardId: a.id })}>
-              Rivela premio
+              Rivela subito
             </button>
             <button className="btn secondary" disabled={disabled} onClick={() => run('reveal', { awardId: a.id, instant: true })}>
               Rivela senza animazione
@@ -592,8 +656,8 @@ function AnnouncePanel({ s, run, busy, online }: { s: ControlState; run: Run; bu
   );
 }
 
-function AwardsList({ s, run, busy, online, token, confirm }: { s: ControlState; run: Run; busy: string | null; online: boolean; token: string | null; confirm: Confirm }) {
-  const [showAll, setShowAll] = useState(false);
+function AwardsList({ s, run, busy, online, token, confirm, mode }: { s: ControlState; run: Run; busy: string | null; online: boolean; token: string | null; confirm: Confirm; mode: 'pending' | 'all' }) {
+  const showAll = mode === 'all';
   const pending = s.awards.filter((a) => a.status === 'assigned');
   const list = showAll ? s.awards : pending;
   const disabled = !online || !!busy;
@@ -618,12 +682,7 @@ function AwardsList({ s, run, busy, online, token, confirm }: { s: ControlState;
 
   return (
     <div className="ctl-card">
-      <h3>
-        {showAll ? 'Registro vincite' : `Vincite da annunciare (${pending.length})`}
-        <button className="link" onClick={() => setShowAll((x) => !x)}>
-          {showAll ? 'solo da annunciare' : 'mostra tutte'}
-        </button>
-      </h3>
+      <h3>{showAll ? 'Registro vincite' : `Vincite da annunciare (${pending.length})`}</h3>
       <ul className="awards">
         {list.map((a) => (
           <li key={a.id} className={a.status}>
@@ -668,11 +727,12 @@ function PrizeBoard({ s, run, busy, online, confirm }: { s: ControlState; run: R
   );
   const left = rows.filter((r) => !r.won).length;
   return (
-    <details className="ctl-card ctl-board">
-      <summary>
+    <div className="ctl-card ctl-board">
+      <h3>
         Premi e vincite <span className="pill">{left} da vincere</span>
-      </summary>
-      {s.check && <p className="hint">Durante la verifica non si presentano premi.</p>}
+      </h3>
+      <p className="hint left">Tocca un premio per mostrarlo sul tabellone; ritoccalo per chiudere.</p>
+      {s.check && <p className="hint">Per presentare un premio premi prima Riprendi nella scheda Gioco.</p>}
       <ul>
         {rows.map(({ p, i, won, next }) => {
           const showing = s.previewPrizeId === p.prizeId && !won;
@@ -727,7 +787,7 @@ function PrizeBoard({ s, run, busy, online, confirm }: { s: ControlState; run: R
           );
         })}
       </ul>
-    </details>
+    </div>
   );
 }
 
@@ -788,8 +848,8 @@ function MoreActions({ s, run, busy, online, confirm }: { s: ControlState; run: 
   const game = s.game!;
   const [target, setTarget] = useState<number | ''>('');
   return (
-    <details className="ctl-more">
-      <summary>Altre azioni</summary>
+    <div className="ctl-card ctl-more">
+      <h3>Tabellone</h3>
       <div className="more-grid">
         <button className="btn secondary" disabled={disabled} onClick={() => run('display', { muted: !s.display.muted })}>
           {s.display.muted ? 'Riattiva audio display' : 'Silenzia display'}
@@ -814,6 +874,7 @@ function MoreActions({ s, run, busy, online, confirm }: { s: ControlState; run: 
           </button>
         )}
       </div>
+      <h3 className="zone-title">Partita</h3>
       <div className="danger-zone">
         {game.status === 'active' && (
           <button
@@ -863,6 +924,6 @@ function MoreActions({ s, run, busy, online, confirm }: { s: ControlState; run: 
           </div>
         )}
       </div>
-    </details>
+    </div>
   );
 }

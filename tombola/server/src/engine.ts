@@ -32,6 +32,9 @@ import {
   type VerifyReport,
 } from '../../shared/types.js';
 
+/** Pausa fra l'annuncio del vincitore e la rivelazione automatica del premio. */
+export const AUTO_REVEAL_MS = 6000;
+
 export class GameError extends Error {
   constructor(message: string, public code = 'invalid') {
     super(message);
@@ -46,6 +49,8 @@ export interface Stage {
   awardId: number | null;
   /** Premio presentato (solo con type 'preview'). */
   prizeId: number | null;
+  /** Annuncio: ora (server) in cui il premio si rivela da solo. */
+  autoRevealAt: number | null;
   zoom: boolean;
   message: string;
 }
@@ -189,6 +194,7 @@ export class Engine {
       effectAt: s.effectAt ?? 0,
       awardId: s.awardId ?? null,
       prizeId: s.prizeId ?? null,
+      autoRevealAt: s.autoRevealAt ?? null,
       zoom: !!s.zoom,
       message: s.message ?? '',
     };
@@ -640,7 +646,17 @@ export class Engine {
 
   announce(awardId: number): void {
     const a = this.requireAward(awardId);
-    this.setStage(a.game_id, { type: 'winner', awardId, zoom: false }, 'winner');
+    // Il premio si rivela da solo dopo AUTO_REVEAL_MS (il conduttore può anticipare con "Rivela subito").
+    this.setStage(a.game_id, { type: 'winner', awardId, zoom: false, autoRevealAt: this.now() + AUTO_REVEAL_MS }, 'winner');
+  }
+
+  /** Se un annuncio ha raggiunto il suo tempo, restituisce il premio da rivelare (lo fa il server, non il tabellone). */
+  dueAutoReveal(): number | null {
+    const id = this.currentGameId();
+    if (id == null) return null;
+    const s = this.stage(this.game(id));
+    if (s.type !== 'winner' || !s.awardId || !s.autoRevealAt || this.now() < s.autoRevealAt) return null;
+    return s.awardId;
   }
 
   /** Rivela il regalo già assegnato: non sorteggia nulla. Ripetere la rivelazione non cambia il premio. */
@@ -655,7 +671,7 @@ export class Engine {
   repeat(gameId: number): void {
     const g = this.game(gameId);
     const s = this.stage(g);
-    if (s.type === 'winner') this.setStage(gameId, {}, 'winner');
+    if (s.type === 'winner') this.setStage(gameId, { autoRevealAt: this.now() + AUTO_REVEAL_MS }, 'winner');
     else if (s.type === 'gift') this.setStage(gameId, { message: '' }, 'gift');
     else if (s.type === 'preview') this.setStage(gameId, {}, 'preview');
     else if (s.type === 'active' && this.draws(gameId).length) this.setStage(gameId, {}, 'draw');
@@ -1063,6 +1079,7 @@ export class Engine {
       game: null,
       stageType: 'waiting',
       stageAwardId: null,
+      autoRevealAt: null,
       zoom: false,
       lastNumber: null,
       canDraw: false,
@@ -1138,6 +1155,7 @@ export class Engine {
       game: { id, name: g.name, status: g.status, isTest: !!g.is_test, rules, draws },
       stageType: s.type,
       stageAwardId: s.awardId,
+      autoRevealAt: s.type === 'winner' ? s.autoRevealAt : null,
       zoom: s.zoom,
       lastNumber: draws.length ? this.numberInfo(draws[draws.length - 1]) : null,
       canDraw: !block,

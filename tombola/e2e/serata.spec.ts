@@ -58,7 +58,7 @@ test('serata completa: estrazione, verifica, vincita e regalo', async ({ browser
   await pp.locator('.modal').getByRole('button', { name: 'Avvia partita' }).click();
 
   // Presentazione del premio dall'elenco "Premi e vincite"
-  await pp.locator('.ctl-board summary').click();
+  await pp.getByRole('tab', { name: 'Premi' }).click();
   await pp.locator('.ctl-board button.pb-row', { hasText: 'Weekend' }).click();
   await pp.locator('.modal').getByRole('button', { name: 'OK, mostra' }).click();
   // Prima il pacco che si apre, poi foto e nome.
@@ -72,7 +72,7 @@ test('serata completa: estrazione, verifica, vincita e regalo', async ({ browser
   // Ritoccando il premio in mostra la presentazione si chiude, senza conferma.
   await pp.locator('.ctl-board button.pb-row', { hasText: 'Weekend' }).click();
   await expect(dp.locator('.preview-ov')).toHaveCount(0);
-  await pp.locator('.ctl-board summary').click();
+  await pp.getByRole('tab', { name: 'Gioco' }).click();
 
   // "Estrai" visibile senza scorrere
   const box = await pp.locator('button.draw').boundingBox();
@@ -106,11 +106,11 @@ test('serata completa: estrazione, verifica, vincita e regalo', async ({ browser
   await shot(dp, 'disp-vincitore');
   await shot(pp, 'tel-annuncio');
 
-  // --- Rivelazione del regalo già assegnato
-  await pp.getByRole('button', { name: 'Rivela premio', exact: true }).click();
-  await dp.waitForTimeout(700);
+  // --- Rivelazione automatica del regalo già assegnato, qualche secondo dopo l'annuncio
+  await expect(pp.getByText(/si rivela da solo tra/)).toBeVisible();
+  await dp.locator('.gift-panel').waitFor({ timeout: 12000 });
   await shot(dp, 'disp-pacco');
-  await expect(dp.locator('.prize-title')).toHaveText('Buono cena per due', { timeout: 6000 });
+  await expect(dp.locator('.prize-title')).toHaveText('Buono cena per due', { timeout: 12000 });
   await dp.waitForTimeout(800);
   await shot(dp, 'disp-premio');
 
@@ -142,7 +142,8 @@ test('serata completa: estrazione, verifica, vincita e regalo', async ({ browser
   await expect(dp.locator('.ribbon')).toHaveText('Giulia Bianchi');
   await expect(dp.locator('.win-card')).toHaveText('cartella gialla');
   await shot(dp, 'disp-a-vista');
-  await pp.getByRole('button', { name: 'Rivela premio', exact: true }).click();
+  // "Rivela subito" anticipa la rivelazione automatica.
+  await pp.getByRole('button', { name: 'Rivela subito' }).click();
   await expect(dp.locator('.prize-title')).toHaveText('Weekend', { timeout: 6000 });
   await pp.getByRole('button', { name: 'Riprendi' }).click();
 

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { setup } from './helpers.js';
 import { openDb, SCHEMA_VERSION } from '../server/src/db.js';
-import { Engine } from '../server/src/engine.js';
+import { AUTO_REVEAL_MS, Engine } from '../server/src/engine.js';
 import { columnRange, generateBatch, listCards, validateMatrix, normalizeCode, setKey } from '../server/src/cards.js';
 
 describe('generatore di cartelle', () => {
@@ -616,6 +616,28 @@ describe('premi, display e persistenza', () => {
     expect(pub.stage.award).toMatchObject({ awardId: conf.awards[0], winnerName: 'Primo' });
     expect(pub.stage.effectKind).toBe('winner');
     expect(t.engine.awards(t.gameId).map((a) => a.status)).toEqual(['assigned', 'assigned']); // il secondo resta da annunciare
+  });
+
+  it('dopo l’annuncio il premio si rivela da solo (lo decide il server); ripetere l’annuncio riparte da capo', () => {
+    const t = setup();
+    t.start();
+    t.drawNumber(1);
+    t.drawNumber(12);
+    t.call(() => t.engine.openClaimCheck(t.gameId));
+    t.call(() => t.engine.addClaim(t.gameId, { code: 'T0001', category: 'ambo', row: 1 }));
+    const awardId = (t.call(() => t.engine.confirmClaims(t.gameId)).result as { awards: number[] }).awards[0];
+    expect(t.engine.controlState().autoRevealAt).toBeGreaterThan(0);
+    t.advance(AUTO_REVEAL_MS - 1000);
+    expect(t.engine.dueAutoReveal()).toBeNull();
+    t.call(() => t.engine.repeat(t.gameId)); // ripete l'annuncio: il conto riparte
+    t.advance(2000);
+    expect(t.engine.dueAutoReveal()).toBeNull();
+    t.advance(AUTO_REVEAL_MS);
+    expect(t.engine.dueAutoReveal()).toBe(awardId);
+    t.call(() => t.engine.reveal(awardId));
+    expect(t.engine.publicState().stage.type).toBe('gift');
+    expect(t.engine.dueAutoReveal()).toBeNull();
+    expect(t.engine.controlState().autoRevealAt).toBeNull();
   });
 
   it('anche lo spareggio annuncia subito chi lo vince', () => {

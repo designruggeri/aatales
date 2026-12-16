@@ -227,6 +227,8 @@ export interface ControlState {
   };
   stageType: StageType;
   stageAwardId: number | null;
+  /** Ora del server in cui il premio annunciato si rivela da solo (null se non c'è un annuncio in corso). */
+  autoRevealAt: number | null;
   zoom: boolean;
   lastNumber: (NumberInfo & { hostJoke: string }) | null;
   canDraw: boolean;
