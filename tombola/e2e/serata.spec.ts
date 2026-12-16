@@ -61,12 +61,16 @@ test('serata completa: estrazione, verifica, vincita e regalo', async ({ browser
   await pp.locator('.ctl-board summary').click();
   await pp.locator('.ctl-board button.pb-row', { hasText: 'Weekend' }).click();
   await pp.locator('.modal').getByRole('button', { name: 'OK, mostra' }).click();
-  await expect(dp.locator('.preview-ov .pv-title')).toHaveText('Weekend');
+  // Prima il pacco che si apre, poi foto e nome.
+  await expect(dp.locator('.preview-ov.is-closed .gift')).toBeVisible();
+  await expect(dp.locator('.preview-ov.is-open .pv-title')).toHaveText('Weekend', { timeout: 5000 });
   await expect(dp.locator('.pv-cat')).toHaveText(/la tombola/i);
-  await dp.waitForTimeout(900);
+  await expect(dp.locator('.preview-ov .truck-wrap')).toHaveCount(0);
+  await dp.waitForTimeout(800);
   await shot(dp, 'disp-presentazione');
   await shot(pp, 'tel-premi');
-  await pp.getByRole('button', { name: 'Chiudi presentazione' }).click();
+  // Ritoccando il premio in mostra la presentazione si chiude, senza conferma.
+  await pp.locator('.ctl-board button.pb-row', { hasText: 'Weekend' }).click();
   await expect(dp.locator('.preview-ov')).toHaveCount(0);
   await pp.locator('.ctl-board summary').click();
 
@@ -95,8 +99,7 @@ test('serata completa: estrazione, verifica, vincita e regalo', async ({ browser
   await pp.getByRole('button', { name: /Conferma vincita/ }).click();
   await pp.locator('.modal').getByRole('button', { name: 'Conferma vincita' }).click();
 
-  // --- Annuncio: il nome del premio non è ancora sul display
-  await pp.getByRole('button', { name: 'Annuncia' }).click();
+  // --- Annuncio immediato alla conferma: il nome del premio non è ancora sul display
   await expect(dp.locator('.win-title')).toHaveText(/Ambo!/i);
   await expect(dp.locator('.ribbon')).toHaveText('Marco Rossi');
   expect(await dp.content()).not.toContain('Buono cena');
@@ -135,7 +138,6 @@ test('serata completa: estrazione, verifica, vincita e regalo', async ({ browser
   await shot(pp, 'tel-a-vista');
   await pp.getByRole('button', { name: /Conferma vincita/ }).click();
   await pp.locator('.modal').getByRole('button', { name: 'Conferma vincita' }).click();
-  await pp.getByRole('button', { name: 'Annuncia' }).click();
   await expect(dp.locator('.win-title')).toHaveText(/Tombola!/i);
   await expect(dp.locator('.ribbon')).toHaveText('Giulia Bianchi');
   await expect(dp.locator('.win-card')).toHaveText('cartella gialla');

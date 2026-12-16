@@ -515,6 +515,8 @@ export class Engine {
         ties.push(tieId);
       }
     }
+    // Annuncio immediato del primo vincitore; gli altri restano da annunciare dal telefono.
+    if (awards.length) this.announce(awards[0]);
     return { awards, ties };
   }
 
@@ -610,6 +612,7 @@ export class Engine {
     this.db
       .prepare("UPDATE tie_groups SET status='resolved', method=?, reason=?, resolved_at=? WHERE id=?")
       .run(input.method, reason || 'Sorteggio digitale di spareggio', this.now(), tieId);
+    if (awards.length) this.announce(awards[0]);
     return { awards, losers, drawn };
   }
 
@@ -621,7 +624,9 @@ export class Engine {
     const g = this.game(c.game_id);
     if (g.status !== 'active') throw new GameError('La partita non è in corso');
     this.db.prepare("UPDATE claims SET status='valid' WHERE id=?").run(claimId);
-    return this.award(c.game_id, claimId, this.rules(g), prizeId, true);
+    const awardId = this.award(c.game_id, claimId, this.rules(g), prizeId, true);
+    this.announce(awardId);
+    return awardId;
   }
 
   private requireAward(awardId: number) {

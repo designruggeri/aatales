@@ -146,17 +146,6 @@ function Remote({ token, initialVerify }: { token: string | null; initialVerify:
             </div>
           )}
 
-          {s.stageType === 'preview' && (
-            <div className="ctl-preview">
-              <span>
-                Sul tabellone: <b>{s.prizeBoard.find((p) => p.prizeId === s.previewPrizeId)?.title ?? 'premio'}</b>
-              </span>
-              <button className="btn" disabled={!online || !!busy} onClick={() => run('closePreview')}>
-                Chiudi presentazione
-              </button>
-            </div>
-          )}
-
           {game.status === 'active' && (s.stageType === 'active' || s.stageType === 'waiting' || s.stageType === 'preview') && (
             <div className="ctl-main">
               <button className="btn huge draw" disabled={!canDraw} onClick={() => run('draw', { expectedCount: draws.length })}>
@@ -706,13 +695,19 @@ function PrizeBoard({ s, run, busy, online, confirm }: { s: ControlState; run: R
                 <button
                   className="pb-row"
                   disabled={disabled}
+                  aria-pressed={showing}
                   onClick={async () => {
+                    // Ritoccare il premio in mostra chiude subito la presentazione.
+                    if (showing) {
+                      run('closePreview');
+                      return;
+                    }
                     const ok = await confirm({
                       title: `Mostrare il premio per ${PER_CATEGORY[p.category]}?`,
                       body: (
                         <p>
                           Sul tabellone compare a tutti <b>{p.title}</b>
-                          {p.hasImage ? ' con la sua foto' : ''}. Nessuna vincita viene assegnata: è solo una presentazione, la chiudi tu o si chiude alla prossima estrazione.
+                          {p.hasImage ? ' con la sua foto' : ''}. Nessuna vincita viene assegnata: è solo una presentazione. Per chiuderla ritocca il premio; si chiude anche alla prossima estrazione.
                         </p>
                       ),
                       confirmLabel: 'OK, mostra',
@@ -723,9 +718,9 @@ function PrizeBoard({ s, run, busy, online, confirm }: { s: ControlState; run: R
                   <span className="pb-cat">{label}</span>
                   <span className="pb-title">
                     {p.title}
-                    {(next || showing) && <small>{showing ? 'sul tabellone ora' : 'prossimo da vincere'}</small>}
+                    {(next || showing) && <small>{showing ? 'sul tabellone · tocca per chiudere' : 'prossimo da vincere'}</small>}
                   </span>
-                  <span className="pb-go" aria-hidden="true">▶</span>
+                  <span className="pb-go" aria-hidden="true">{showing ? '✕' : '▶'}</span>
                 </button>
               )}
             </li>

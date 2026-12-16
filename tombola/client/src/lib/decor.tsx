@@ -1,22 +1,8 @@
-// Decorazioni vettoriali (agrifoglio, pacco Busa) e camioncino Busa. Le decorazioni natalizie si disattivano dal CMS.
+// Decorazioni vettoriali (pacco Busa, lucine) e camioncino Busa. Le decorazioni natalizie si disattivano dal CMS.
 import truck from '../assets/camioncino.png';
 
 export const TRUCK_SRC = truck;
 
-export function Holly({ size = 64, style }: { size?: number; style?: React.CSSProperties }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 64 64" style={style} aria-hidden="true">
-      <path d="M30 34c-6-10-18-12-26-8 6 2 6 8 2 12 8-2 14 2 16 8 2-6 6-10 8-12z" fill="#1e7a2e" stroke="#0f4d1b" strokeWidth="1.5" />
-      <path d="M34 34c6-10 18-12 26-8-6 2-6 8-2 12-8-2-14 2-16 8-2-6-6-10-8-12z" fill="#2c9a3c" stroke="#0f4d1b" strokeWidth="1.5" />
-      <circle cx="27" cy="30" r="6" fill="#d7262b" />
-      <circle cx="37" cy="30" r="6" fill="#e8432c" />
-      <circle cx="32" cy="22" r="6" fill="#c41d22" />
-      <circle cx="30" cy="20" r="1.8" fill="#fff" opacity=".7" />
-    </svg>
-  );
-}
-
-/** Camioncino Busa (asset originale, già con il cappello natalizio) con la molla animata. */
 export function Truck({ width = 220, bounce = true }: { width?: number; christmas?: boolean; bounce?: boolean }) {
   return (
     <div className={`truck-wrap ${bounce ? 'bounce' : ''}`} style={{ width, position: 'relative' }}>

@@ -223,4 +223,7 @@
 .pv-stage img { max-width: 80%; max-height: 520px; border-radius: 26px; object-fit: contain; box-shadow: 0 12px 34px rgba(0,0,0,.22); }
 .pv-title { margin-top: 14px; padding: 18px 60px; border-radius: 28px; background: var(--busa-deep); color: #fff; font-size: 64px; font-weight: 900; line-height: 1.05; max-width: 100%; }
 .pv-desc { margin: 12px 0 0; font-size: 32px; font-weight: 700; color: var(--ink); }
-.pv-truck { position: absolute; left: 30px; bottom: 24px; }
+/* Pacco che trema prima di aprirsi; poi la foto e il nome entrano con un piccolo rimbalzo. */
+.display-root:not(.reduced) .preview-ov.is-closed .gift { animation: shake .35s ease-in-out infinite; }
+.display-root:not(.reduced) .preview-ov.is-open .pv-stage img,
+.display-root:not(.reduced) .preview-ov.is-open .pv-title { animation: pop .7s cubic-bezier(.2,1.5,.4,1); }

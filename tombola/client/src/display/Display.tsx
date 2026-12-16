@@ -1,7 +1,7 @@
 // Tabellone pubblico per il proiettore (sola lettura). Disegnato a 1920×1080 e scalato a qualsiasi schermo 16:9.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLive } from '../lib/live';
-import { GiftBox, Holly, Truck } from '../lib/decor';
+import { GiftBox, Truck } from '../lib/decor';
 import { CATEGORY_LABEL, CATEGORY_PLURAL, type Category, type PublicState } from '../../../shared/types';
 import { publicWho } from '../lib/awardText';
 import { MusicPlayer } from './music';
@@ -25,7 +25,8 @@ type Anim =
   | { kind: 'draw'; id: number; number: number; phase: 'roll' | 'pop' }
   | { kind: 'winner'; id: number }
   | { kind: 'gift'; id: number; phase: 'closed' | 'open' }
-  | { kind: 'truck'; id: number };
+  | { kind: 'truck'; id: number }
+  | { kind: 'preview'; id: number; phase: 'closed' | 'open' };
 
 function useStageScale() {
   const [scale, setScale] = useState(1);
@@ -118,17 +119,17 @@ export default function Display({ preview = false }: { preview?: boolean }) {
       if (track && started && !muted) music.current?.playJingle(track);
       else sound(sfx.winner);
       later(reduced ? 600 : 3500, () => setAnims((a) => a.filter((x) => x.id !== id)));
-    } else if (s.effectKind === 'preview') {
-      sound(sfx.tada);
-    } else if (s.effectKind === 'gift') {
-      setAnims((a) => [...a.filter((x) => x.kind === 'truck'), { kind: 'gift', id, phase: 'closed' }]);
+    } else if (s.effectKind === 'gift' || s.effectKind === 'preview') {
+      // Pacco che trema e si apre, poi foto e nome. Stessa animazione per la rivelazione e per la presentazione.
+      const kind = s.effectKind;
+      setAnims((a) => [...a.filter((x) => x.kind === 'truck'), { kind, id, phase: 'closed' }]);
       // Con il brano "Rivelazione del premio" suona quello (sottofondo abbassato), altrimenti rullo e ta-da.
       const giftTrack = pub.music.tracks.gift;
       const useTrack = !!giftTrack && started && !muted;
       if (useTrack) music.current?.playJingle(giftTrack!);
       else sound(() => sfx.drumroll(reduced ? 0.3 : 1.5));
       later(reduced ? 300 : 1600, () => {
-        setAnims((a) => a.map((x) => (x.id === id && x.kind === 'gift' ? { ...x, phase: 'open' } : x)));
+        setAnims((a) => a.map((x) => (x.id === id && x.kind === kind ? { ...x, phase: 'open' } : x)));
         if (!useTrack) sound(sfx.tada);
       });
       later(reduced ? 600 : 4500, () => setAnims((a) => a.filter((x) => x.id !== id)));
@@ -170,7 +171,6 @@ export default function Display({ preview = false }: { preview?: boolean }) {
       <div className="stage" style={{ transform: `scale(${scale})` }}>
         <div className="rays" />
         <aside className="band">
-          {christmas && !pub.branding.logoUrl && <Holly size={80} style={{ position: 'absolute', top: 8, left: 52 }} />}
           {pub.branding.logoUrl && <img className="band-logo" src={pub.branding.logoUrl} alt="Logo" />}
           {/* SVG con textLength: il titolo riempie sempre la fascia, qualunque sia la lunghezza. */}
           <svg className="band-title" width="150" height="790" viewBox="0 0 150 790" role="heading" aria-level={1} aria-label={pub.branding.title}>
@@ -198,13 +198,18 @@ export default function Display({ preview = false }: { preview?: boolean }) {
               </div>
             );
           })}
-          {christmas && <Holly size={70} style={{ position: 'absolute', right: -18, top: -22 }} />}
         </section>
 
         <SidePanel pub={pub} anims={anims} drawAnim={drawAnim} christmas={christmas} />
 
         {pub.stage.type === 'final' && <FinalSummary pub={pub} />}
-        {pub.stage.type === 'preview' && pub.stage.preview && <PrizePreview key={pub.stage.effectId} preview={pub.stage.preview} christmas={christmas} />}
+        {pub.stage.type === 'preview' && pub.stage.preview && (
+          <PrizePreview
+            key={pub.stage.effectId}
+            preview={pub.stage.preview}
+            closed={anims.some((a) => a.kind === 'preview' && a.phase === 'closed')}
+          />
+        )}
         {anims.some((a) => a.kind === 'winner') && !reduced && <Confetti />}
         {anims.some((a) => a.kind === 'truck') && (
           <div className="truck-run">
@@ -274,12 +279,10 @@ function SidePanel({ pub, anims, drawAnim, christmas }: { pub: PublicState; anim
   const s = pub.stage;
   const draws = pub.game?.draws ?? [];
   const gift = anims.find((a) => a.kind === 'gift') as Extract<Anim, { kind: 'gift' }> | undefined;
-  const corner = christmas && <Holly size={64} style={{ position: 'absolute', right: -14, top: -16 }} />;
 
   if (!pub.game || s.type === 'waiting' || pub.game.status === 'setup') {
     return (
       <aside className="panel waiting">
-        {corner}
         <h2 className="panel-title">Preparate le cartelle!</h2>
         <p className="game-name">{pub.event?.name ?? ''}{pub.game ? ` · ${pub.game.name}` : ''}</p>
         <ul className="rules">
@@ -296,7 +299,6 @@ function SidePanel({ pub, anims, drawAnim, christmas }: { pub: PublicState; anim
     const a = s.award;
     return (
       <aside className="panel winner">
-        {corner}
         <h2 className="win-title">{CATEGORY_LABEL[a.category]}!</h2>
         {a.winnerName && <div className="ribbon">{a.winnerName}</div>}
         {a.manual ? (
@@ -323,7 +325,6 @@ function SidePanel({ pub, anims, drawAnim, christmas }: { pub: PublicState; anim
     const open = !gift || gift.phase === 'open';
     return (
       <aside className={`panel gift-panel ${s.zoom ? 'zoom' : ''}`}>
-        {corner}
         <h2 className="panel-title">Il tuo premio!</h2>
         <p className="gift-who">
           {[CATEGORY_LABEL[s.award.category], publicWho({ ...s.award, row: null })].filter(Boolean).join(' · ')}
@@ -348,7 +349,6 @@ function SidePanel({ pub, anims, drawAnim, christmas }: { pub: PublicState; anim
   if (s.type === 'check') {
     return (
       <aside className="panel check">
-        {corner}
         <h2 className="panel-title">Verifica in corso</h2>
         <div className="magnifier" aria-hidden="true">
           <svg viewBox="0 0 120 120" width="200" height="200">
@@ -369,7 +369,6 @@ function SidePanel({ pub, anims, drawAnim, christmas }: { pub: PublicState; anim
   if (s.type === 'pause') {
     return (
       <aside className="panel pause">
-        {corner}
         <h2 className="panel-title big">Pausa</h2>
         {s.message && <p className="pause-msg">{s.message}</p>}
         <Truck width={280} christmas={christmas} />
@@ -385,7 +384,6 @@ function SidePanel({ pub, anims, drawAnim, christmas }: { pub: PublicState; anim
   const lastFive = (rolling ? draws.slice(-6, -1) : draws.slice(-5)).reverse();
   return (
     <aside className="panel active">
-      {corner}
       <h2 className="panel-title">Ultimo numero estratto</h2>
       <div className="big-ball-wrap">
         {rolling ? (
@@ -430,19 +428,26 @@ const IN_PALIO: Record<Category, string> = {
   tombola: 'la tombola',
 };
 
-/** Presentazione di un premio ancora in palio, scelta dal conduttore. */
-function PrizePreview({ preview, christmas }: { preview: NonNullable<PublicState['stage']['preview']>; christmas: boolean }) {
+/**
+ * Presentazione di un premio ancora in palio, scelta dal conduttore: prima il pacco che si apre,
+ * poi foto e nome. Riaprendo il tabellone a presentazione già in corso si vede subito il premio.
+ */
+function PrizePreview({ preview, closed }: { preview: NonNullable<PublicState['stage']['preview']>; closed: boolean }) {
   return (
-    <div className="preview-ov">
-      {christmas && <Holly size={84} style={{ position: 'absolute', right: -16, top: -20 }} />}
+    <div className={`preview-ov ${closed ? 'is-closed' : 'is-open'}`}>
       <p className="pv-kicker">In palio per</p>
       <h2 className="pv-cat">{IN_PALIO[preview.category]}</h2>
-      <div className="pv-stage">{preview.imageUrl ? <img src={preview.imageUrl} alt={preview.title} /> : <GiftBox open size={380} />}</div>
-      <div className="pv-title">{preview.title}</div>
-      {preview.description && <p className="pv-desc">{preview.description}</p>}
-      <div className="pv-truck">
-        <Truck width={230} christmas={christmas} />
+      <div className="pv-stage">
+        {!closed && preview.imageUrl ? <img src={preview.imageUrl} alt={preview.title} /> : <GiftBox open={!closed} size={420} />}
       </div>
+      <div className="pv-title" style={{ visibility: closed ? 'hidden' : 'visible' }}>
+        {preview.title}
+      </div>
+      {preview.description && (
+        <p className="pv-desc" style={{ visibility: closed ? 'hidden' : 'visible' }}>
+          {preview.description}
+        </p>
+      )}
     </div>
   );
 }

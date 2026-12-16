@@ -602,6 +602,36 @@ describe('premi, display e persistenza', () => {
     expect(t.engine.musicState()).toMatchObject({ state: 'stopped', tracks: { background: null } });
   });
 
+  it('la conferma annuncia subito il vincitore; con più vincitori il primo, gli altri restano da annunciare', () => {
+    const t = setup();
+    t.start();
+    t.drawNumber(1);
+    t.drawNumber(12); // ambo riga 1 per T0001 e T0002, 2 ambi disponibili
+    t.call(() => t.engine.openClaimCheck(t.gameId));
+    t.call(() => t.engine.addClaim(t.gameId, { code: 'T0001', category: 'ambo', row: 1, winnerName: 'Primo' }));
+    t.call(() => t.engine.addClaim(t.gameId, { code: 'T0002', category: 'ambo', row: 1, winnerName: 'Secondo' }));
+    const conf = t.call(() => t.engine.confirmClaims(t.gameId)).result as { awards: number[] };
+    const pub = t.engine.publicState();
+    expect(pub.stage.type).toBe('winner');
+    expect(pub.stage.award).toMatchObject({ awardId: conf.awards[0], winnerName: 'Primo' });
+    expect(pub.stage.effectKind).toBe('winner');
+    expect(t.engine.awards(t.gameId).map((a) => a.status)).toEqual(['assigned', 'assigned']); // il secondo resta da annunciare
+  });
+
+  it('anche lo spareggio annuncia subito chi lo vince', () => {
+    const t = setup({ prizes: [['Ambo unico', 'ambo', 1], ['Tombola', 'tombola', 1]] });
+    t.start();
+    t.drawNumber(1);
+    t.drawNumber(12);
+    t.call(() => t.engine.openClaimCheck(t.gameId));
+    t.call(() => t.engine.addClaim(t.gameId, { code: 'T0001', category: 'ambo', row: 1 }));
+    const c2 = t.call(() => t.engine.addClaim(t.gameId, { code: 'T0002', category: 'ambo', row: 1, winnerName: 'Vince' })).result as { id: number };
+    const conf = t.call(() => t.engine.confirmClaims(t.gameId)).result as { ties: number[] };
+    expect(t.engine.publicState().stage.type).toBe('check'); // nessun vincitore finché c'è il pari merito
+    t.call(() => t.engine.resolveTie(conf.ties[0], { method: 'manuale', winners: [c2.id], reason: 'Spareggio a voce' }));
+    expect(t.engine.publicState().stage.award).toMatchObject({ winnerName: 'Vince', category: 'ambo' });
+  });
+
   it('prova: la partita di test si azzera, quella reale no', () => {
     const t = setup();
     t.start();

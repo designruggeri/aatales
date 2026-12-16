@@ -1425,7 +1425,7 @@ export function BrandingSection({ ctx }: { ctx: AdminCtx }) {
             {color('light', 'Verde chiaro')}
             {color('accent', 'Palline estratte')}
             <label className="chk span2">
-              <input type="checkbox" checked={b.christmas} onChange={(e) => setB({ ...b, christmas: e.target.checked })} /> Decorazioni natalizie (agrifoglio, cappello, lucine)
+              <input type="checkbox" checked={b.christmas} onChange={(e) => setB({ ...b, christmas: e.target.checked })} /> Decorazioni natalizie (lucine nel CMS)
             </label>
           </div>
           <div className="row-actions">
