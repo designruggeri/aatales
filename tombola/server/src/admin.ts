@@ -37,7 +37,11 @@ export interface GameView {
   startedAt: number | null;
   closedAt: number | null;
   closeNote: string;
+  archived: boolean;
 }
+
+export type BulkAction = 'archive' | 'unarchive' | 'reopen' | 'resetTest' | 'duplicate' | 'delete';
+export const BULK_ACTIONS: BulkAction[] = ['archive', 'unarchive', 'reopen', 'resetTest', 'duplicate', 'delete'];
 
 function str(v: unknown, max = 200): string {
   return String(v ?? '').trim().slice(0, max);
@@ -94,6 +98,7 @@ export class Admin {
       startedAt: (g as unknown as { started_at: number | null }).started_at,
       closedAt: (g as unknown as { closed_at: number | null }).closed_at,
       closeNote: (g as unknown as { close_note: string }).close_note,
+      archived: !!(g as unknown as { archived: number }).archived,
     };
   }
 
@@ -232,7 +237,7 @@ export class Admin {
   deleteGame(id: number): void {
     this.engine.mutate('admin', 'partita_eliminata', () => {
       const g = this.engine.game(id);
-      if (g.status !== 'setup' && !g.is_test) throw new GameError('Una partita reale avviata non si elimina: resta in archivio');
+      if (g.status === 'active' && !g.is_test) throw new GameError('Partita in corso: chiudila prima di eliminarla');
       this.wipeGameData(id);
       this.db.prepare('DELETE FROM prizes WHERE game_id=?').run(id);
       this.db.prepare('DELETE FROM game_cards WHERE game_id=?').run(id);
@@ -246,6 +251,61 @@ export class Admin {
       if (t === 'tiebreak_draws') this.db.prepare('DELETE FROM tiebreak_draws WHERE tie_group_id IN (SELECT id FROM tie_groups WHERE game_id=?)').run(id);
       else this.db.prepare(`DELETE FROM ${t} WHERE game_id=?`).run(id);
     }
+  }
+
+  /**
+   * Riattiva una partita chiusa: torna in preparazione, pronta per un nuovo Avvia, con le stesse
+   * regole, premi e cartelle attive. Estrazioni e vincite vengono cancellate; il registro ne tiene il riepilogo
+   * (e il server salva un backup prima di chiamare questa funzione).
+   */
+  reopenGame(id: number): void {
+    const g = this.engine.game(id);
+    if (g.status !== 'closed') throw new GameError('Si riattiva solo una partita chiusa');
+    const summary = {
+      id,
+      partita: g.name,
+      estrazioni: this.engine.draws(id).length,
+      vincite: this.engine
+        .awards(id)
+        .filter((a) => a.status !== 'annulled')
+        .map((a) => `${CATEGORY_LABEL[a.category]} · ${a.winnerName || a.cardCode || 'a vista'} · ${a.prizeTitle}`),
+    };
+    this.engine.mutate('admin', 'partita_riattivata', () => {
+      this.wipeGameData(id);
+      this.db
+        .prepare("UPDATE games SET status='setup', rules_frozen_json=NULL, stage_json='{}', started_at=NULL, closed_at=NULL, close_note='' WHERE id=?")
+        .run(id);
+    }, summary);
+  }
+
+  setGameArchived(id: number, archived: boolean): void {
+    this.engine.mutate('admin', archived ? 'partita_archiviata' : 'partita_ripristinata', () => {
+      const g = this.engine.game(id);
+      if (archived && g.status === 'active') throw new GameError('Partita in corso: chiudila prima di archiviarla');
+      this.db.prepare('UPDATE games SET archived=? WHERE id=?').run(archived ? 1 : 0, id);
+      if (archived && this.engine.currentGameId() === id) setSetting(this.db, 'currentGameId', null);
+    }, { id });
+  }
+
+  /** Azione su più partite: ognuna va per conto suo, gli errori non fermano le altre. */
+  bulkGames(action: BulkAction, ids: number[]): { id: number; name: string; ok: boolean; error?: string }[] {
+    if (!BULK_ACTIONS.includes(action)) throw new GameError('Azione sconosciuta');
+    return [...new Set(ids)].map((id) => {
+      let name = `#${id}`;
+      try {
+        name = this.engine.game(id).name;
+        if (action === 'archive') this.setGameArchived(id, true);
+        else if (action === 'unarchive') this.setGameArchived(id, false);
+        else if (action === 'reopen') this.reopenGame(id);
+        else if (action === 'resetTest') this.resetTestGame(id);
+        else if (action === 'duplicate') this.duplicateGame(id);
+        else this.deleteGame(id);
+        return { id, name, ok: true };
+      } catch (e) {
+        if (!(e instanceof GameError)) throw e;
+        return { id, name, ok: false, error: e.message };
+      }
+    });
   }
 
   /** Solo per le partite di prova: riporta la partita in preparazione, ripetibile all'infinito. */

@@ -9,7 +9,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import QRCode from 'qrcode';
 import { openDb, getSetting, setSetting, audit, type DB } from './db.js';
 import { Engine, GameError } from './engine.js';
-import { Admin, seedDefaultNumbers } from './admin.js';
+import { Admin, seedDefaultNumbers, type BulkAction } from './admin.js';
 import * as auth from './auth.js';
 import {
   deleteBatch,
@@ -307,7 +307,22 @@ export function createTombolaServer(opts: ServerOptions) {
   A.post('/games/:id/duplicate', json, wrap((req) => ({ id: admin.duplicateGame(Number(req.params.id), req.body?.name) })));
   A.post('/games/:id/simulate', wrap((req) => ({ id: admin.simulateGame(Number(req.params.id)) })));
   A.post('/games/:id/reset-test', wrap((req) => admin.resetTestGame(Number(req.params.id))));
-  A.delete('/games/:id', wrap((req) => admin.deleteGame(Number(req.params.id))));
+  A.delete('/games/:id', wrap((req) => {
+    backupBefore('prima di eliminare una partita');
+    admin.deleteGame(Number(req.params.id));
+  }));
+  A.post('/games/:id/reopen', wrap((req) => {
+    backupBefore('prima di riattivare una partita');
+    admin.reopenGame(Number(req.params.id));
+  }));
+  A.post('/games/:id/archive', json, wrap((req) => admin.setGameArchived(Number(req.params.id), req.body?.archived !== false)));
+  A.post('/games/bulk', json, requireJson, wrap((req) => {
+    const action = String(req.body?.action) as BulkAction;
+    const ids = Array.isArray(req.body?.ids) ? (req.body.ids as unknown[]).map(Number).filter(Number.isInteger) : [];
+    if (!ids.length) throw new GameError('Nessuna partita selezionata');
+    if (action === 'delete' || action === 'reopen' || action === 'resetTest') backupBefore('prima di un\'azione di gruppo sulle partite');
+    return { results: admin.bulkGames(action, ids) };
+  }));
   A.post('/games/:id/select', wrap((req) => engine.mutate('admin', 'partita_selezionata', () => engine.selectGame(Number(req.params.id)))));
   A.post('/games/:id/activate', json, requireJson, wrap((req) => {
     const id = Number(req.params.id);
@@ -487,6 +502,15 @@ export function createTombolaServer(opts: ServerOptions) {
     db = ndb;
     audit(ndb, 'admin', 'backup_ripristinato');
     engine.onChange();
+  }
+
+  /** Copia di sicurezza prima delle operazioni che cancellano estrazioni o vincite. */
+  function backupBefore(reason: string) {
+    try {
+      autoBackup(db, dataDir, uploadsDir, reason);
+    } catch (e) {
+      log(`Backup automatico non riuscito: ${(e as Error).message}`);
+    }
   }
 
   // --- interfacce (build del client)

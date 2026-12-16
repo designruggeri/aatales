@@ -57,6 +57,7 @@ interface GameRow {
   rules_json: string;
   rules_frozen_json: string | null;
   stage_json: string;
+  archived?: number;
 }
 
 export interface Branding {
@@ -768,6 +769,7 @@ export class Engine {
   // --------------------------------------------------------- partite (CMS)
   startGame(gameId: number): void {
     const g = this.game(gameId);
+    if (g.archived) throw new GameError('Partita archiviata: ripristinala prima di avviarla');
     if (g.status !== 'setup') throw new GameError('La partita è già stata avviata');
     const cur = this.currentGameId();
     if (cur != null && cur !== gameId && this.game(cur).status === 'active') {
@@ -784,7 +786,7 @@ export class Engine {
   }
 
   selectGame(gameId: number): void {
-    this.game(gameId);
+    if (this.game(gameId).archived) throw new GameError('Partita archiviata: ripristinala prima di mostrarla sul tabellone');
     const cur = this.currentGameId();
     if (cur != null && cur !== gameId && this.game(cur).status === 'active') {
       throw new GameError('La partita in corso va chiusa prima di passare a un\'altra');
@@ -1078,7 +1080,7 @@ export class Engine {
     const prizeOptions = CATEGORIES.flatMap((cat) =>
       this.availablePrizes(id, cat, false).map((p) => ({ prizeId: p.id, title: p.title, category: cat, remaining: p.left })),
     );
-    const others = (this.db.prepare('SELECT id, name, status FROM games WHERE event_id=? ORDER BY sort_order, id').all(g.event_id) as {
+    const others = (this.db.prepare('SELECT id, name, status FROM games WHERE event_id=? AND archived=0 ORDER BY sort_order, id').all(g.event_id) as {
       id: number; name: string; status: GameStatus;
     }[]).filter((x) => x.id !== id);
     return {

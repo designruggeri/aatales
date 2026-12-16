@@ -126,7 +126,9 @@ Per provare tutto senza toccare i dati reali: *Panoramica* → **Crea dati dimos
 - **Ripristino**: carica lo zip → viene validato (integrità del database, versione, contenuto) e mostrato un riepilogo → *Sostituisci i dati attuali*. Prima di sovrascrivere viene salvata una copia di sicurezza in `data/backups/`.
 - **Su un altro portatile**: installa il progetto (§1) e ripristina il backup dal CMS, oppure copia l'intera cartella `data/` con il server fermo.
 - Chiudere il browser o riavviare il server non perde la partita: ogni estrazione e assegnazione è salvata **prima** di essere annunciata.
-- Le partite reali non si cancellano: si chiudono e restano in archivio. Per “ricominciare” usa *Duplica* (nuova partita con stesse regole, premi e cartelle attive).
+- **Riattiva** (sulla riga di una partita chiusa): la partita torna *in preparazione*, pronta per un nuovo *Avvia*, con le stesse regole, premi e cartelle attive. Estrazioni e vincite vengono cancellate: prima il server salva un backup in `data/backups/` e il registro conserva il riepilogo delle vincite.
+- **Azioni di gruppo** in *Serate e partite*: spunta le partite (o tutte quelle di una serata con la casella nell'intestazione) e usa la barra che compare: *Riattiva*, *Duplica*, *Archivia* / *Ripristina*, *Azzera prova*, *Elimina*. Ogni partita va per conto suo: quelle che non si possono toccare (per esempio una partita in corso) vengono indicate e saltate. Prima di eliminare, riattivare o azzerare viene salvato un backup.
+- Le partite **archiviate** spariscono dall'elenco e dal telefono; si rivedono con *Mostra archiviate*. Una partita in corso non si archivia né si elimina: prima va chiusa.
 - *Registro e backup* mostra anche il registro delle operazioni e l'archivio vincitori, esportabile in CSV (le prove sono escluse se non richieste).
 
 ## 9. Numeri e smorfia

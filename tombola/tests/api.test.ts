@@ -222,6 +222,23 @@ describe('numeri predefiniti', () => {
   });
 });
 
+describe('azioni di gruppo sulle partite', () => {
+  it('duplica e archivia più partite insieme, con un backup prima delle operazioni distruttive', async () => {
+    const before = fs.readdirSync(path.join(dataDir, 'backups')).length;
+    const dup = await (await adminFetch('/api/admin/games/bulk', { method: 'POST', body: JSON.stringify({ action: 'duplicate', ids: [gameId] }) })).json();
+    expect(dup.results[0].ok).toBe(true);
+    const ov = await (await adminFetch('/api/admin/overview')).json();
+    const copy = ov.events.flatMap((e: { games: { id: number; name: string }[] }) => e.games).find((g: { name: string }) => g.name.endsWith('(copia)'));
+    const arc = await (await adminFetch('/api/admin/games/bulk', { method: 'POST', body: JSON.stringify({ action: 'archive', ids: [copy.id] }) })).json();
+    expect(arc.results[0].ok).toBe(true);
+    const del = await (await adminFetch('/api/admin/games/bulk', { method: 'POST', body: JSON.stringify({ action: 'delete', ids: [copy.id] }) })).json();
+    expect(del.results[0].ok).toBe(true);
+    expect(fs.readdirSync(path.join(dataDir, 'backups')).length).toBeGreaterThan(before);
+    const none = await adminFetch('/api/admin/games/bulk', { method: 'POST', body: JSON.stringify({ action: 'delete', ids: [] }) });
+    expect(none.status).toBe(400);
+  });
+});
+
 describe('PDF delle cartelle', () => {
   const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tombola-pdf-'));
   it('A6: una cartella per pagina 148 × 105 mm, testo e numeri uguali al database', async () => {

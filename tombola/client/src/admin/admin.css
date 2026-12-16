@@ -133,3 +133,10 @@
   .form-grid .span2, .form-grid .span3 { grid-column: auto; }
   .adm-main { padding: 14px; }
 }
+
+.bulk-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 18px; padding: 12px 16px; border-radius: var(--radius); background: #fff6d6; border: 2px solid var(--gold); box-shadow: 0 6px 16px rgba(0,0,0,.08); }
+.bulk-bar b { margin-right: 6px; }
+.tbl .sel { width: 36px; text-align: center; }
+.tbl .sel input { width: 20px; height: 20px; accent-color: var(--busa); }
+.tbl tr.selected td { background: #fffbea; }
+.tbl tr.archived td { opacity: .6; }

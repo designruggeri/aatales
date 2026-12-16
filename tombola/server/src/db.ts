@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS games (
   rules_frozen_json TEXT,                         -- snapshot congelato all'avvio
   stage_json TEXT NOT NULL DEFAULT '{}',
   close_note TEXT NOT NULL DEFAULT '',
+  archived INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   started_at INTEGER,
   closed_at INTEGER
@@ -229,6 +230,7 @@ export function openDb(file: string): DB {
 }
 
 /**
+ * Migrazioni dei database creati da versioni precedenti.
  * Schema 2: awards.card_id diventa facoltativo (vincite verificate a vista con cartelle non registrate).
  * SQLite non modifica i vincoli di una colonna: la tabella viene ricreata copiando tutte le righe.
  */
@@ -271,6 +273,9 @@ function migrate(db: DB): void {
       db.exec('PRAGMA foreign_keys = ON');
     }
   }
+  // Schema 3: le partite si possono archiviare.
+  const gameCols = db.prepare('PRAGMA table_info(games)').all() as { name: string }[];
+  if (!gameCols.some((c) => c.name === 'archived')) db.exec('ALTER TABLE games ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
   const v = db.prepare("SELECT value FROM meta WHERE key='schema_version'").get() as { value: string } | undefined;
   if (v && Number(v.value) < SCHEMA_VERSION) db.prepare("UPDATE meta SET value=? WHERE key='schema_version'").run(String(SCHEMA_VERSION));
 }

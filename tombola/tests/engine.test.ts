@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setup } from './helpers.js';
-import { openDb } from '../server/src/db.js';
+import { openDb, SCHEMA_VERSION } from '../server/src/db.js';
 import { Engine } from '../server/src/engine.js';
 import { columnRange, generateBatch, listCards, validateMatrix, normalizeCode, setKey } from '../server/src/cards.js';
 
@@ -517,16 +517,62 @@ describe('premi, display e persistenza', () => {
         row INTEGER, category TEXT NOT NULL, prize_id INTEGER NOT NULL, reserve INTEGER NOT NULL DEFAULT 0, winner_name TEXT, draw_idx INTEGER NOT NULL,
         status TEXT NOT NULL DEFAULT 'assigned', created_at INTEGER NOT NULL, revealed_at INTEGER, annulled_at INTEGER, annul_reason TEXT);
       INSERT INTO awards SELECT * FROM awards_old; DROP TABLE awards_old;
+      ALTER TABLE games DROP COLUMN archived;
       UPDATE meta SET value='1' WHERE key='schema_version';`);
     raw.close();
     const db = openDb(file);
     const col = (db.prepare('PRAGMA table_info(awards)').all() as { name: string; notnull: number }[]).find((c) => c.name === 'card_id')!;
     expect(col.notnull).toBe(0);
-    expect((db.prepare("SELECT value FROM meta WHERE key='schema_version'").get() as { value: string }).value).toBe('2');
+    expect((db.prepare("SELECT value FROM meta WHERE key='schema_version'").get() as { value: string }).value).toBe(String(SCHEMA_VERSION));
+    expect((db.prepare('PRAGMA table_info(games)').all() as { name: string }[]).some((c) => c.name === 'archived')).toBe(true);
     const e = new Engine(db);
     expect(e.awards(t.gameId)).toHaveLength(1);
     expect(e.awards(t.gameId)[0]).toMatchObject({ cardCode: 'T0001', manual: false });
     db.close();
+  });
+
+  it('riattiva una partita chiusa: di nuovo in preparazione con regole, premi e cartelle; il registro tiene il riepilogo', () => {
+    const t = setup();
+    expect(() => t.admin.reopenGame(t.gameId)).toThrow(/solo una partita chiusa/);
+    t.start();
+    t.drawNumber(1);
+    t.drawNumber(12);
+    t.call(() => t.engine.openClaimCheck(t.gameId));
+    t.call(() => t.engine.addClaim(t.gameId, { code: 'T0001', category: 'ambo', row: 1, winnerName: 'Marco' }));
+    t.call(() => t.engine.confirmClaims(t.gameId));
+    t.call(() => t.engine.resume(t.gameId));
+    expect(() => t.admin.reopenGame(t.gameId)).toThrow(/solo una partita chiusa/); // in corso
+    t.call(() => t.engine.closeGame(t.gameId));
+    t.admin.reopenGame(t.gameId);
+    expect(t.admin.gameView(t.gameId)).toMatchObject({ status: 'setup', draws: 0, awards: 0, activeCards: 2, rulesFrozen: false });
+    expect(t.engine.categoryCounts(t.gameId).find((c) => c.category === 'ambo')!.remaining).toBe(2);
+    const log = t.admin.auditLog(5).find((l) => l.action === 'partita_riattivata')!;
+    expect(log.detail).toMatchObject({ estrazioni: 2 });
+    expect(JSON.stringify(log.detail)).toContain('Marco');
+    // Pronta per un nuovo Avvia.
+    t.start();
+    expect(t.engine.controlState().game!.status).toBe('active');
+  });
+
+  it('azioni di gruppo: archivia, ripristina, elimina; gli errori di una partita non fermano le altre', () => {
+    const t = setup();
+    const second = t.admin.createGame({ eventId: t.eventId, name: 'Tombola 2' });
+    t.start(); // la prima è in corso
+    let r = t.admin.bulkGames('archive', [t.gameId, second]);
+    expect(r.map((x) => x.ok)).toEqual([false, true]);
+    expect(r[0].error).toMatch(/in corso/);
+    expect(t.admin.gameView(second).archived).toBe(true);
+    expect(t.engine.controlState().otherGames.map((g) => g.id)).not.toContain(second);
+    expect(() => t.engine.selectGame(second)).toThrow(/archiviata/);
+    t.admin.bulkGames('unarchive', [second]);
+    expect(t.admin.gameView(second).archived).toBe(false);
+    r = t.admin.bulkGames('delete', [t.gameId, second]);
+    expect(r.map((x) => x.ok)).toEqual([false, true]);
+    expect(() => t.admin.gameView(second)).toThrow();
+    // Una partita reale chiusa si può eliminare.
+    t.call(() => t.engine.closeGame(t.gameId));
+    expect(t.admin.bulkGames('delete', [t.gameId])[0].ok).toBe(true);
+    expect(() => t.admin.bulkGames('bogus' as never, [1])).toThrow(/sconosciuta/);
   });
 
   it('prova: la partita di test si azzera, quella reale no', () => {

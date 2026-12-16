@@ -20,6 +20,7 @@ export interface GameView {
   awards: number;
   current: boolean;
   closeNote: string;
+  archived: boolean;
 }
 export interface EventView {
   id: number;

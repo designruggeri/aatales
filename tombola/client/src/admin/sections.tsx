@@ -195,11 +195,52 @@ function useGamePrizes(gameId: number | null, version: number) {
 }
 
 // ========================================================= Serate e partite
+const REOPEN_TEXT = (
+  <p>
+    Torna <b>in preparazione</b>, pronta per un nuovo Avvia, con le stesse regole, gli stessi premi e le stesse cartelle attive. Estrazioni e vincite di questa
+    partita vengono cancellate: prima viene salvato un backup automatico e il registro conserva il riepilogo delle vincite.
+  </p>
+);
+
 export function EventsSection({ ctx, go }: { ctx: AdminCtx; go: (s: string) => void }) {
   const [name, setName] = useState('');
   const [date, setDate] = useState('');
   const [showArchived, setShowArchived] = useState(false);
-  const events = ctx.data.events.filter((e) => showArchived || !e.archived);
+  const [sel, setSel] = useState<Set<number>>(new Set());
+  const events = ctx.data.events
+    .filter((e) => showArchived || !e.archived)
+    .map((e) => ({ ...e, games: e.games.filter((g) => showArchived || !g.archived) }));
+  const visible = new Set(events.flatMap((e) => e.games.map((g) => g.id)));
+  const selected = [...sel].filter((id) => visible.has(id));
+  const toggle = (ids: number[], on: boolean) =>
+    setSel((s) => {
+      const n = new Set(s);
+      ids.forEach((id) => (on ? n.add(id) : n.delete(id)));
+      return n;
+    });
+  const names = ctx.data.events.flatMap((e) => e.games).filter((g) => selected.includes(g.id));
+
+  const bulk = async (action: string, label: string, body: React.ReactNode, danger = false) => {
+    const ok = await ctx.confirm({
+      title: `${label}: ${selected.length} partit${selected.length === 1 ? 'a' : 'e'}?`,
+      body: (
+        <>
+          <ul>{names.map((g) => <li key={g.id}>{g.name} — {statusText(g.status)}</li>)}</ul>
+          {body}
+        </>
+      ),
+      danger,
+      confirmLabel: label,
+    });
+    if (ok === null) return;
+    const r = await ctx.act(() => api<{ results: { id: number; name: string; ok: boolean; error?: string }[] }>('/api/admin/games/bulk', { method: 'POST', json: { action, ids: selected } }));
+    if (!r) return;
+    const bad = r.results.filter((x) => !x.ok);
+    if (bad.length) ctx.toast(`${r.results.length - bad.length} fatte, ${bad.length} non possibili: ${bad.map((b) => `${b.name} (${b.error})`).join('; ')}`, 'err');
+    else ctx.toast(`${label}: fatto su ${r.results.length} partit${r.results.length === 1 ? 'a' : 'e'}`);
+    setSel(new Set());
+  };
+
   return (
     <Section
       title="Serate e partite"
@@ -229,6 +270,18 @@ export function EventsSection({ ctx, go }: { ctx: AdminCtx; go: (s: string) => v
         </label>
         <button className="btn">Crea serata</button>
       </form>
+      {selected.length > 0 && (
+        <div className="bulk-bar" role="toolbar" aria-label="Azioni sulle partite selezionate">
+          <b>{selected.length} selezionat{selected.length === 1 ? 'a' : 'e'}</b>
+          <button className="btn small" onClick={() => bulk('reopen', 'Riattiva', REOPEN_TEXT, true)}>Riattiva</button>
+          <button className="btn small secondary" onClick={() => bulk('duplicate', 'Duplica', 'Per ognuna nasce una copia in preparazione, con regole, premi e cartelle attive.')}>Duplica</button>
+          <button className="btn small secondary" onClick={() => bulk('archive', 'Archivia', 'Spariscono dall\'elenco (le ritrovi con “Mostra archiviate”). Una partita in corso non si archivia.')}>Archivia</button>
+          {showArchived && <button className="btn small secondary" onClick={() => bulk('unarchive', 'Ripristina', 'Tornano visibili nell\'elenco.')}>Ripristina</button>}
+          <button className="btn small secondary" onClick={() => bulk('resetTest', 'Azzera prova', 'Vale solo per le partite di prova: tornano all\'inizio.')}>Azzera prova</button>
+          <button className="btn small danger" onClick={() => bulk('delete', 'Elimina', 'Premi, cartelle attive, estrazioni e vincite vengono eliminati. Le partite in corso non si eliminano. Prima viene salvato un backup automatico.', true)}>Elimina</button>
+          <button className="btn small ghost" onClick={() => setSel(new Set())}>Deseleziona</button>
+        </div>
+      )}
       {events.map((ev) => (
         <div className="box" key={ev.id}>
           <div className="ev-head">
@@ -260,6 +313,16 @@ export function EventsSection({ ctx, go }: { ctx: AdminCtx; go: (s: string) => v
           <table className="tbl">
             <thead>
               <tr>
+                <th className="sel">
+                  {ev.games.length > 0 && (
+                    <input
+                      type="checkbox"
+                      aria-label={`Seleziona tutte le partite di ${ev.name}`}
+                      checked={ev.games.every((g) => sel.has(g.id))}
+                      onChange={(e) => toggle(ev.games.map((g) => g.id), e.target.checked)}
+                    />
+                  )}
+                </th>
                 <th>Partita</th>
                 <th>Stato</th>
                 <th>Cartelle attive</th>
@@ -270,11 +333,11 @@ export function EventsSection({ ctx, go }: { ctx: AdminCtx; go: (s: string) => v
             </thead>
             <tbody>
               {ev.games.map((g) => (
-                <GameRow key={g.id} g={g} ctx={ctx} go={go} />
+                <GameRow key={g.id} g={g} ctx={ctx} go={go} selected={sel.has(g.id)} onSelect={(v) => toggle([g.id], v)} />
               ))}
               {!ev.games.length && (
                 <tr>
-                  <td colSpan={6} className="muted">
+                  <td colSpan={7} className="muted">
                     Nessuna partita.
                   </td>
                 </tr>
@@ -287,13 +350,17 @@ export function EventsSection({ ctx, go }: { ctx: AdminCtx; go: (s: string) => v
   );
 }
 
-function GameRow({ g, ctx, go }: { g: GameView; ctx: AdminCtx; go: (s: string) => void }) {
+function GameRow({ g, ctx, go, selected, onSelect }: { g: GameView; ctx: AdminCtx; go: (s: string) => void; selected: boolean; onSelect: (v: boolean) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <tr className={g.current ? 'current' : ''}>
+      <tr className={`${g.current ? 'current' : ''} ${g.archived ? 'archived' : ''} ${selected ? 'selected' : ''}`}>
+        <td className="sel">
+          <input type="checkbox" checked={selected} onChange={(e) => onSelect(e.target.checked)} aria-label={`Seleziona ${g.name}`} />
+        </td>
         <td>
-          <b>{g.name}</b> {g.current && <span className="pill">sul tabellone</span>} {g.isTest && <span className="pill orange">prova</span>}
+          <b>{g.name}</b> {g.current && <span className="pill">sul tabellone</span>} {g.isTest && <span className="pill orange">prova</span>}{' '}
+          {g.archived && <span className="pill grey">archiviata</span>}
         </td>
         <td>{statusText(g.status)}</td>
         <td>{g.activeCards}</td>
@@ -389,11 +456,32 @@ function GameRow({ g, ctx, go }: { g: GameView; ctx: AdminCtx; go: (s: string) =
               Azzera prova
             </button>
           )}
-          {(g.status === 'setup' || g.isTest) && (
+          {g.status === 'closed' && (
+            <button
+              className="btn small"
+              onClick={async () => {
+                const ok = await ctx.confirm({
+                  title: `Riattivare “${g.name}”?`,
+                  body: REOPEN_TEXT,
+                  danger: true,
+                  confirmLabel: 'Riattiva',
+                });
+                if (ok !== null) ctx.act(() => api(`/api/admin/games/${g.id}/reopen`, { method: 'POST' }), 'Partita riattivata: pronta per Avvia');
+              }}
+            >
+              Riattiva
+            </button>
+          )}
+          {(g.status !== 'active' || g.isTest) && (
             <button
               className="btn small ghost danger-text"
               onClick={async () => {
-                const ok = await ctx.confirm({ title: `Eliminare “${g.name}”?`, body: 'Premi e attivazioni della partita vengono eliminati.', danger: true, confirmLabel: 'Elimina' });
+                const ok = await ctx.confirm({
+                  title: `Eliminare “${g.name}”?`,
+                  body: g.status === 'closed' ? 'Premi, cartelle attive, estrazioni e vincite di questa partita vengono eliminati (resta un backup automatico in data/backups).' : 'Premi e attivazioni della partita vengono eliminati.',
+                  danger: true,
+                  confirmLabel: 'Elimina',
+                });
                 if (ok !== null) ctx.act(() => api(`/api/admin/games/${g.id}`, { method: 'DELETE' }), 'Partita eliminata');
               }}
             >
@@ -404,7 +492,7 @@ function GameRow({ g, ctx, go }: { g: GameView; ctx: AdminCtx; go: (s: string) =
       </tr>
       {open && (
         <tr>
-          <td colSpan={6}>
+          <td colSpan={7}>
             <Activation g={g} ctx={ctx} />
           </td>
         </tr>
