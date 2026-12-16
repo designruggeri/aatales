@@ -35,6 +35,13 @@ export function useConfirm(): [(o: ConfirmOpts) => Promise<string | null>, React
           <label className="modal-input">
             {p.input.label}
             <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={p.input.placeholder} rows={3} autoFocus />
+            {p.input.minLength > 0 && (
+              <span className={`modal-hint ${ok ? 'ok' : ''}`} aria-live="polite">
+                {ok
+                  ? '✓ Pronto'
+                  : `Scrivi almeno ${p.input.minLength} caratteri: ne mancano ${p.input.minLength - text.trim().length}`}
+              </span>
+            )}
           </label>
         )}
         <div className="modal-actions">

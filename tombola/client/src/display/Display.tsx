@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLive } from '../lib/live';
 import { GiftBox, Truck } from '../lib/decor';
-import { CATEGORY_LABEL, CATEGORY_PLURAL, type Category, type PublicState } from '../../../shared/types';
+import { CATEGORY_LABEL, CATEGORY_PLURAL, type Category, type PublicPrize, type PublicState } from '../../../shared/types';
 import { publicWho } from '../lib/awardText';
 import { MusicPlayer } from './music';
 import { audioReady, numberToItalian, playFile, setVolume, sfx, speak, unlockAudio } from './sounds';
@@ -334,19 +334,7 @@ function SidePanel({ pub, anims, drawAnim, christmas }: { pub: PublicState; anim
         <p className="gift-who">
           {[CATEGORY_LABEL[s.award.category], publicWho({ ...s.award, row: null })].filter(Boolean).join(' · ')}
         </p>
-        <div className={`gift-stage ${open ? 'is-open' : 'is-closed'}`}>
-          {open && s.prize?.imageUrl ? (
-            <img className="prize-img" src={s.prize.imageUrl} alt={s.prize.title} />
-          ) : (
-            <GiftBox open={open} size={s.zoom ? 420 : 320} />
-          )}
-        </div>
-        {open && s.prize && (
-          <>
-            <div className="prize-title">{s.prize.title}</div>
-            {s.prize.description && <p className="prize-desc">{s.prize.description}</p>}
-          </>
-        )}
+        <PrizeShowcase prize={s.prize} open={open} wide={s.zoom} boxSize={s.zoom ? 420 : 320} />
       </aside>
     );
   }
@@ -442,16 +430,37 @@ function PrizePreview({ preview, closed }: { preview: NonNullable<PublicState['s
     <div className={`preview-ov ${closed ? 'is-closed' : 'is-open'}`}>
       <p className="pv-kicker">In palio per</p>
       <h2 className="pv-cat">{IN_PALIO[preview.category]}</h2>
-      <div className="pv-stage">
-        {!closed && preview.imageUrl ? <img src={preview.imageUrl} alt={preview.title} /> : <GiftBox open={!closed} size={420} />}
+      <PrizeShowcase prize={preview} open={!closed} wide boxSize={420} titleClass="pv-title" />
+    </div>
+  );
+}
+
+/** Lunghezza del titolo → dimensione del carattere, così anche un nome lungo resta sullo schermo. */
+function titleSize(title: string, wide: boolean): number {
+  const n = title.length;
+  if (wide) return n > 60 ? 44 : n > 40 ? 52 : n > 24 ? 60 : 68;
+  return n > 60 ? 30 : n > 40 ? 36 : n > 24 ? 42 : 50;
+}
+
+/**
+ * Vetrina del premio: foto (o pacco che si apre) e, ad apertura avvenuta, titolo e descrizione.
+ * In grande ("wide": premio ingrandito e presentazione) foto a sinistra e testi a destra;
+ * nel pannello laterale tutto in colonna. La descrizione si ferma con "…" invece di uscire dallo schermo.
+ */
+function PrizeShowcase({ prize, open, wide, boxSize, titleClass = '' }: { prize: PublicPrize | null; open: boolean; wide: boolean; boxSize: number; titleClass?: string }) {
+  const showInfo = open && !!prize;
+  return (
+    <div className={`showcase ${wide ? 'wide' : ''} ${showInfo ? 'is-open' : 'is-closed'}`}>
+      <div className="sc-media">
+        {open && prize?.imageUrl ? <img className="prize-img" src={prize.imageUrl} alt={prize.title} /> : <GiftBox open={open} size={boxSize} />}
       </div>
-      <div className="pv-title" style={{ visibility: closed ? 'hidden' : 'visible' }}>
-        {preview.title}
-      </div>
-      {preview.description && (
-        <p className="pv-desc" style={{ visibility: closed ? 'hidden' : 'visible' }}>
-          {preview.description}
-        </p>
+      {showInfo && (
+        <div className="sc-info">
+          <div className={`sc-title prize-title ${titleClass}`} style={{ fontSize: titleSize(prize!.title, wide) }}>
+            {prize!.title}
+          </div>
+          {prize!.description && <p className="sc-desc prize-desc">{prize!.description}</p>}
+        </div>
       )}
     </div>
   );
