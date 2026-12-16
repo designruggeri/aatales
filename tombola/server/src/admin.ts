@@ -572,6 +572,14 @@ export class Admin {
     return v;
   }
 
+  /** Volume degli effetti sonori incorporati (0–100%, a passi del 5%). */
+  setEffectsLevel(level: number): number {
+    if (!Number.isFinite(level)) throw new GameError('Volume non valido');
+    const v = Math.round(Math.min(1, Math.max(0, level)) * 20) / 20;
+    this.engine.mutate('admin', 'volume_effetti', () => setSetting(this.db, 'effectsLevel', v), { volume: `${Math.round(v * 100)}%` });
+    return v;
+  }
+
   // -------------------------------------------------------------- archivio
   winnersArchive(opts: { includeTest?: boolean } = {}) {
     return this.db

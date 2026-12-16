@@ -828,6 +828,10 @@ export class Engine {
     const v = (x: unknown) => (typeof x === 'number' && x >= 0 && x <= 1 ? x : 1);
     return { background: v(l.background), win: v(l.win), tombola: v(l.tombola), gift: v(l.gift) };
   }
+  effectsLevel(): number {
+    const v = getSetting<number>(this.db, 'effectsLevel', 1);
+    return typeof v === 'number' && v >= 0 && v <= 1 ? v : 1;
+  }
   musicState(): MusicState {
     const st = getSetting<Partial<Omit<MusicState, 'tracks'>>>(this.db, 'musicState', {});
     const tracks = this.musicTracks();
@@ -839,6 +843,7 @@ export class Engine {
         gift: tracks.gift ? `/media/${tracks.gift}` : null,
       },
       levels: this.musicLevels(),
+      effectsLevel: this.effectsLevel(),
       state: st.state ?? 'stopped',
       volume: typeof st.volume === 'number' ? st.volume : 0.6,
       stopId: st.stopId ?? 0,

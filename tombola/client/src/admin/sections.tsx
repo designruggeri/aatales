@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, newCommandId } from '../lib/live';
 import { CardGrid } from '../lib/ui';
 import { matchAudioFiles } from '../lib/audioNames';
+import { setVolume, sfx, unlockAudio } from '../display/sounds';
 import {
   CATEGORIES,
   CATEGORY_LABEL,
@@ -1249,17 +1250,17 @@ function LevelPreview({ url, level }: { url: string; level: number }) {
 }
 
 /** Cursore del volume di base: si salva da solo quando lo lasci. */
-function MusicLevel({ ctx, slot, level }: { ctx: AdminCtx; slot: MusicSlot; level: number }) {
+function MusicLevel({ ctx, slot, level, endpoint, label }: { ctx: AdminCtx; slot?: MusicSlot; level: number; endpoint?: string; label?: string }) {
   const [v, setV] = useState(Math.round(level * 100));
   useEffect(() => setV(Math.round(level * 100)), [level]);
   const save = (pct: number) => {
     if (pct === Math.round(level * 100)) return;
-    ctx.act(() => api(`/api/admin/music/${slot}/level`, { method: 'PUT', json: { level: pct / 100 } }), `Volume di base: ${pct}%`);
+    ctx.act(() => api(endpoint ?? `/api/admin/music/${slot}/level`, { method: 'PUT', json: { level: pct / 100 } }), `${label ?? 'Volume di base'}: ${pct}%`);
   };
   return (
     <label className="music-level">
       <span>
-        Volume di base <b>{v}%</b>
+        {label ?? 'Volume di base'} <b>{v}%</b>
       </span>
       <input
         type="range"
@@ -1267,7 +1268,7 @@ function MusicLevel({ ctx, slot, level }: { ctx: AdminCtx; slot: MusicSlot; leve
         max={100}
         step={5}
         value={v}
-        aria-label={`Volume di base ${MUSIC_LABEL[slot]}`}
+        aria-label={slot ? `Volume di base ${MUSIC_LABEL[slot]}` : label}
         onChange={(e) => setV(Number(e.target.value))}
         onPointerUp={(e) => save(Number((e.target as HTMLInputElement).value))}
         onKeyUp={(e) => save(Number((e.target as HTMLInputElement).value))}
@@ -1289,7 +1290,7 @@ function MusicBox({ ctx }: { ctx: AdminCtx }) {
     <div className="box music-box">
       <h2>Musiche della serata</h2>
       <p className="muted small">
-        MP3 (anche WAV, OGG, M4A), fino a 500 MB. Suonano solo dal tabellone, sempre con dissolvenza. Il <b>sottofondo</b> va a ciclo continuo e si avvia, mette in pausa e ferma dal telefono (pannello <i>Musica</i>), dove si regola anche il volume generale della musica. Il <b>volume di base</b> di ogni brano fissa quanto esce forte rispetto agli altri (es. sottofondo al 40%, tombola al 100%): non serve ritoccarlo durante la serata. Le musiche di <b>vincita</b> e di <b>tombola</b> partono da sole quando annunci il vincitore, quella di <b>rivelazione del premio</b> quando premi <i>Rivela premio</i>: il sottofondo si abbassa e poi risale. Se un brano manca, suonano gli effetti sintetici di sempre.
+        MP3 (anche WAV, OGG, M4A), fino a 500 MB. Suonano solo dal tabellone, sempre con dissolvenza. Il <b>sottofondo</b> va a ciclo continuo e si avvia, mette in pausa e ferma dal telefono (pannello <i>Musica</i>), dove si regola anche il volume generale della musica. Il <b>volume di base</b> di ogni brano fissa quanto esce forte rispetto agli altri (es. sottofondo al 40%, tombola al 100%): non serve ritoccarlo durante la serata. Le musiche di <b>vincita</b> e di <b>tombola</b> partono da sole quando annunci il vincitore, quella di <b>rivelazione del premio</b> quando premi <i>Rivela premio</i>: il sottofondo si abbassa e poi risale. Se manca il brano di vincita o di tombola suona la fanfara; se manca quello di rivelazione, alla rivelazione non parte nessun effetto e continua la musica della vincita.
       </p>
       <div className="music-slots">
         {MUSIC_SLOTS.map((slot) => {
@@ -1331,6 +1332,23 @@ function MusicBox({ ctx }: { ctx: AdminCtx }) {
             </div>
           );
         })}
+        <div className="music-slot has">
+          <b>Effetti sonori incorporati</b>
+          <span className="muted small">Estrazione, fanfara della vincita, rullo e ta-da della presentazione, clacson, voce sintetica. Non riguarda gli audio dei numeri che carichi tu.</span>
+          <MusicLevel ctx={ctx} level={m.effectsLevel} endpoint="/api/admin/effects-level" label="Volume effetti" />
+          <div className="row-actions">
+            <button
+              className="btn small secondary"
+              onClick={() => {
+                unlockAudio();
+                setVolume(m.effectsLevel);
+                sfx.winner();
+              }}
+            >
+              Prova
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

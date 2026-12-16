@@ -663,6 +663,12 @@ describe('premi, display e persistenza', () => {
     expect(t.engine.publicState().music.levels).toEqual({ background: 0.4, win: 0, tombola: 1, gift: 1 });
     expect(() => t.admin.setMusicLevel('altro' as never, 0.5)).toThrow(/sconosciuta/);
     expect(() => t.admin.setMusicLevel('gift', Number.NaN)).toThrow(/non valido/);
+    // Effetti sonori incorporati: 100% se non impostato.
+    expect(t.engine.musicState().effectsLevel).toBe(1);
+    expect(t.admin.setEffectsLevel(0.33)).toBe(0.35);
+    expect(t.admin.setEffectsLevel(2)).toBe(1);
+    expect(t.admin.setEffectsLevel(0.5)).toBe(0.5);
+    expect(t.engine.publicState().music.effectsLevel).toBe(0.5);
   });
 
   it('prova: la partita di test si azzera, quella reale no', () => {

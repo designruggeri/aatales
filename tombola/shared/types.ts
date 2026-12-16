@@ -77,6 +77,8 @@ export interface MusicState {
   tracks: Record<MusicSlot, string | null>;
   /** Volume di base di ciascun brano, 0–1, impostato nel CMS. */
   levels: Record<MusicSlot, number>;
+  /** Volume degli effetti sonori incorporati (estrazione, fanfara, rullo, ta-da, clacson, voce), 0–1. */
+  effectsLevel: number;
   /** Stato del sottofondo. */
   state: 'playing' | 'paused' | 'stopped';
   /** Volume della musica, 0–1 (i suoni del gioco non cambiano). */

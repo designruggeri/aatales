@@ -1,4 +1,4 @@
-// Decorazioni vettoriali (pacco Busa, lucine) e camioncino Busa. Le decorazioni natalizie si disattivano dal CMS.
+// Decorazioni vettoriali (pacco regalo, lucine) e camioncino Busa. Le decorazioni natalizie si disattivano dal CMS.
 import truck from '../assets/camioncino.png';
 
 export const TRUCK_SRC = truck;
@@ -27,7 +27,6 @@ export function GiftBox({ open, size = 300 }: { open: boolean; size?: number }) 
       <g className="gift-body">
         <rect x="30" y="92" width="140" height="96" rx="8" fill="url(#gbody)" stroke="#1f6b2a" strokeWidth="3" />
         <rect x="88" y="92" width="24" height="96" fill="#d7262b" />
-        <text x="100" y="160" textAnchor="middle" fontFamily="Lato" fontWeight="900" fontSize="26" fill="#fff" letterSpacing="2">BUSA</text>
       </g>
       <g className="gift-lid">
         <rect x="22" y="68" width="156" height="30" rx="6" fill="#52ae32" stroke="#1f6b2a" strokeWidth="3" />

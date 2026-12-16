@@ -51,8 +51,10 @@ export default function Display({ preview = false }: { preview?: boolean }) {
 
   const muted = preview || prefs.muted || !!pub?.display.muted;
   const reduced = prefs.reduced || !!pub?.display.reducedMotion;
+  // Effetti sonori incorporati: volume del tabellone × volume degli effetti impostato nel CMS.
+  const effectsVolume = prefs.volume * (pub?.music.effectsLevel ?? 1);
+  useEffect(() => setVolume(effectsVolume), [effectsVolume]);
   useEffect(() => {
-    setVolume(prefs.volume);
     try {
       localStorage.setItem('tb_display_prefs', JSON.stringify(prefs));
     } catch {
@@ -110,7 +112,7 @@ export default function Display({ preview = false }: { preview?: boolean }) {
           later(3200, () => setAnims((a) => a.filter((x) => x.id !== -id)));
         }
         if (n.audioUrl) sound(() => playFile(n.audioUrl!, prefs.volume));
-        else if (pub.display.voice) sound(() => speak(numberToItalian(n.number), prefs.volume));
+        else if (pub.display.voice) sound(() => speak(numberToItalian(n.number), prefs.volume * pub.music.effectsLevel));
       });
     } else if (s.effectKind === 'winner') {
       setAnims((a) => [...a.filter((x) => x.kind === 'truck'), { kind: 'winner', id }]);
@@ -123,14 +125,17 @@ export default function Display({ preview = false }: { preview?: boolean }) {
       // Pacco che trema e si apre, poi foto e nome. Stessa animazione per la rivelazione e per la presentazione.
       const kind = s.effectKind;
       setAnims((a) => [...a.filter((x) => x.kind === 'truck'), { kind, id, phase: 'closed' }]);
-      // Con il brano "Rivelazione del premio" suona quello (sottofondo abbassato), altrimenti rullo e ta-da.
+      // Con il brano "Rivelazione del premio" suona quello (sottofondo abbassato).
+      // Senza brano: alla rivelazione nessun effetto, così continua la musica della vincita;
+      // alla presentazione di un premio, rullo e ta-da.
       const giftTrack = pub.music.tracks.gift;
       const useTrack = !!giftTrack && started && !muted;
+      const synth = !useTrack && kind === 'preview';
       if (useTrack) music.current?.playJingle(giftTrack!, pub.music.levels.gift);
-      else sound(() => sfx.drumroll(reduced ? 0.3 : 1.5));
+      else if (synth) sound(() => sfx.drumroll(reduced ? 0.3 : 1.5));
       later(reduced ? 300 : 1600, () => {
         setAnims((a) => a.map((x) => (x.id === id && x.kind === kind ? { ...x, phase: 'open' } : x)));
-        if (!useTrack) sound(sfx.tada);
+        if (synth) sound(sfx.tada);
       });
       later(reduced ? 600 : 4500, () => setAnims((a) => a.filter((x) => x.id !== id)));
     }
