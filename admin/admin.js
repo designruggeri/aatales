@@ -1381,6 +1381,7 @@
             <p class="help">Si legge “<b id="sh-restock-preview">${esc(restockText(sh.restock) || 'nessuna data')}</b>”. Lascia vuoto il mese se non c’è ancora una data.</p></div>
         </div>
         <label class="check"><input type="checkbox" name="preorderCampaign" ${sh.preorderCampaign ? 'checked' : ''}><span><b>Campagna preordini attiva</b> <span class="muted small">— mostra “Preordini attivi” sui negozi che hanno aderito, il filtro e la spiegazione “Come preordinare”.</span></span></label>
+        <label class="check"><input type="checkbox" name="appLink" ${sh.appLink !== false ? 'checked' : ''}><span><b>Mostra il link “Dove trovarlo” nella web-app</b> <span class="muted small">— nel footer della Home. Se lo togli, le disponibilità restano pubblicate: il sito Busa continua a mostrarle e la pagina si apre dall’indirizzo diretto, dal QR code e dal banner (se attivo).</span></span></label>
         <div class="field"><label for="sh-email">Email per i negozi che vogliono vendere MÖVAT!</label><input id="sh-email" name="contactEmail" type="email" maxlength="200" value="${esc(sh.contactEmail || '')}">
           <p class="help">In fondo alla pagina: “Vuoi proporre MÖVAT! nel tuo negozio?”. Se lasci vuoto il box non compare.</p></div>
         <fieldset class="field banner-fs"><legend class="label">Banner in Home</legend>
@@ -1435,7 +1436,7 @@
       e.preventDefault();
       const fd = new FormData($f);
       const body = { shop: {
-        status: fd.get('status'), preorderCampaign: fd.has('preorderCampaign'), contactEmail: fd.get('contactEmail'),
+        status: fd.get('status'), preorderCampaign: fd.has('preorderCampaign'), appLink: fd.has('appLink'), contactEmail: fd.get('contactEmail'),
         restock: { month: fd.get('restockMonth') || '', part: fd.get('restockPart') || '' },
         banner: { on: fd.has('bannerOn'), label: fd.get('bannerLabel'), title: fd.get('bannerTitle'), text: fd.get('bannerText'), cta: fd.get('bannerCta') },
       } };

@@ -285,7 +285,7 @@
         ${CONFIG.busaLogo ? `<img class="busa-logo" src="${esc(CONFIG.busaLogo)}" alt="Busa Trasporti e Logistica">`
           : `<div class="busa">busa<small>TRASPORTI E LOGISTICA</small></div>`}
         <p style="margin-top:10px">${esc(CONFIG.footerText ?? 'MÖVAT! è un gioco di Busa Trasporti e Logistica')}</p>
-        <p style="margin-top:6px">${SHOP() ? `<a href="#/rivenditori">Dove trovarlo</a> · ` : ''}<a href="${CONFIG.privacyUrl}">Informativa privacy</a>${creditLines().length ? ` · <a href="#" data-credits>Credits</a>` : ''}</p>
+        <p style="margin-top:6px">${SHOP() && SHOP().appLink !== false ? `<a href="#/rivenditori">Dove trovarlo</a> · ` : ''}<a href="${CONFIG.privacyUrl}">Informativa privacy</a>${creditLines().length ? ` · <a href="#" data-credits>Credits</a>` : ''}</p>
       </footer>`,
     };
   }

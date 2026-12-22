@@ -21,6 +21,8 @@ const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'l
 const SHOP_DEFAULTS = {
   status: 'last',
   preorderCampaign: true,
+  // Link "Dove trovarlo" nella web-app (footer della Home). Spento: dati e pagina restano pubblicati.
+  appLink: true,
   restock: { month: '2027-01', part: 'fine' },
   banner: {
     on: true,
@@ -115,6 +117,7 @@ function shopOf(s = {}) {
   return {
     status: oneOf(s.status, GAME_STATUS, SHOP_DEFAULTS.status),
     preorderCampaign: 'preorderCampaign' in s ? s.preorderCampaign === true : SHOP_DEFAULTS.preorderCampaign,
+    appLink: 'appLink' in s ? s.appLink === true : SHOP_DEFAULTS.appLink,
     restock: { month, part: oneOf(s.restock?.part ?? SHOP_DEFAULTS.restock.part, RESTOCK_PARTS, '') },
     banner: { on: b.on === true, label: str(b.label, 30), title: str(b.title, 80) || SHOP_DEFAULTS.banner.title, text: str(b.text, 240), cta: str(b.cta, 40) || SHOP_DEFAULTS.banner.cta },
     contactEmail: str(s.contactEmail ?? SHOP_DEFAULTS.contactEmail, 200),
@@ -131,6 +134,7 @@ function shopSettingsFrom(b, current) {
   const next = {
     status: b.status !== undefined ? oneOf(b.status, GAME_STATUS, c.status) : c.status,
     preorderCampaign: 'preorderCampaign' in b ? b.preorderCampaign === true : c.preorderCampaign,
+    appLink: 'appLink' in b ? b.appLink === true : c.appLink,
     restock: b.restock ? { month: str(b.restock.month, 7), part: str(b.restock.part, 10) } : c.restock,
     banner: b.banner ? { ...c.banner, ...b.banner } : c.banner,
     contactEmail: 'contactEmail' in b ? str(b.contactEmail, 200) : c.contactEmail,
@@ -187,7 +191,7 @@ function publicRetailer(r, shop) {
 function publicShop(db) {
   const shop = shopOf(db.settings.shop);
   return {
-    status: shop.status, statusLabel: GAME_STATUS[shop.status], preorderCampaign: shop.preorderCampaign,
+    status: shop.status, statusLabel: GAME_STATUS[shop.status], preorderCampaign: shop.preorderCampaign, appLink: shop.appLink,
     restock: restockLabel(shop.restock), banner: shop.banner, contactEmail: shop.contactEmail || null,
   };
 }
