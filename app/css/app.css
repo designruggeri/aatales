@@ -834,3 +834,27 @@ html, body { overflow-x: clip; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition-duration: 0s !important; }
 }
+
+/* Dove trovarlo: disponibilità e preordini (dati dal CMS, "Rivenditori") */
+.home-ic { width: 72px; height: 56px; flex: none; display: grid; place-items: center; }
+.home-ic .ms { font-size: 44px; color: var(--green); }
+.r-restock { background: var(--lime-soft); color: var(--green-deep); }
+.r-restock .ms { color: var(--green); }
+.r-how { margin-top: 14px; background: var(--paper); border: 2px solid var(--stroke-soft); border-radius: var(--radius-card); padding: 16px; }
+.r-how h2 { font: 800 20px/1.1 var(--font-head); color: var(--green-deep); }
+.r-how ol { margin: 10px 0 6px; padding-left: 22px; display: grid; gap: 6px; font-weight: 600; }
+.r-list { display: grid; gap: 12px; margin-top: 12px; }
+@media (min-width: 640px) { .r-list { grid-template-columns: 1fr 1fr; } }
+.r-card { background: var(--paper); border: 1px solid var(--stroke-soft); border-radius: var(--radius-card); padding: 16px; box-shadow: var(--shadow-1); display: flex; flex-direction: column; }
+.r-card h3 { font: 800 20px/1.15 var(--font-head); color: var(--green-deep); }
+.r-city { color: var(--ink-muted); font-weight: 700; font-size: 13px; margin-top: 2px; }
+.r-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.r-badge { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; font: 800 12px/1.3 var(--font-body); }
+.r-badge .ms { font-size: 15px; }
+.r-badge.r-available { background: var(--lime-soft); color: var(--green-dark); }
+.r-badge.r-few { background: #fff2c2; color: #6b4e00; }
+.r-badge.r-soldout { background: var(--red-soft); color: #a3201d; }
+.r-badge.r-preorder { background: #f1e9ff; color: #5a2bb0; }
+.r-addr { margin-top: 10px; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.r-addr a { color: var(--green-dark); font-weight: 700; }
+.r-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 12px; }

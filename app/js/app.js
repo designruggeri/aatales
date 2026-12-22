@@ -15,6 +15,7 @@
       window.MOVAT_FAQ_CATEGORIES = d.faqCategories;
       window.MOVAT_USER_CARDS = d.userCards || [];
       window.MOVAT_TUTORIALS = d.tutorials || [];
+      window.MOVAT_RETAILERS = d.retailers || null;
       API = true;
     }
   } catch { /* nessun server: modalità dimostrativa */ }
@@ -150,6 +151,7 @@
       case 'contatti': out = viewContact(); break;
       case 'privacy': out = viewPrivacy(); break;
       case 'come-giocare': out = tutorialsOn() ? viewTutorials() : viewNotFound(); break;
+      case 'dove-trovarlo': out = retailersOn() ? viewRetailers(query) : viewNotFound(); break;
       default: out = viewNotFound();
     }
     if (!out) return; // la vista ha già reindirizzato
@@ -250,6 +252,8 @@
 
   const tutorialsOn = () => !!(CONFIG.tutorials && CONFIG.tutorials.visible);
   const tutorialsPreview = () => !!(CONFIG.tutorials && CONFIG.tutorials.preview);
+  const retailersOn = () => !!(CONFIG.retailers && CONFIG.retailers.visible && window.MOVAT_RETAILERS);
+  const retailersPreview = () => !!(CONFIG.retailers && CONFIG.retailers.preview);
   /* ---------------- HOME ---------------- */
   function viewHome() {
     const subs = CONFIG.homeSubs || {};
@@ -260,6 +264,8 @@
       // Visibile a tutti solo quando è pubblicata dal CMS; prima solo in anteprima per chi è collegato al CMS.
       ...(tutorialsOn() ? [['come-giocare', 'Come giocare', subs.tutorial || 'I video tutorial per imparare a giocare', 'icona-come-giocare.png']] : []),
       ['faq', 'FAQ', subs.faq || 'Le risposte alle domande sul gioco', 'icona-faq.png'],
+      // Disponibilità e preordini nei negozi (pubblicata dal CMS, in "Rivenditori").
+      ...(retailersOn() ? [['dove-trovarlo', 'Dove trovarlo', 'Disponibilità e preordini nei negozi', null]] : []),
     ];
     return {
       section: null,
@@ -272,8 +278,8 @@
       <nav class="home-links" aria-label="Sezioni dell'app">
         ${links.map(([k, t, s, img]) => `
           <a class="home-link" href="#/${k}">
-            <img src="assets/img/${img}" alt="">
-            <span class="txt"><strong>${t}${k === 'come-giocare' && tutorialsPreview() ? ' <span class="preview-tag">Anteprima</span>' : ''}</strong><span class="sub">${esc(s)}</span></span>
+            ${img ? `<img src="assets/img/${img}" alt="">` : `<span class="home-ic" aria-hidden="true">${icon('storefront', 'fill')}</span>`}
+            <span class="txt"><strong>${t}${(k === 'come-giocare' && tutorialsPreview()) || (k === 'dove-trovarlo' && retailersPreview()) ? ' <span class="preview-tag">Anteprima</span>' : ''}</strong><span class="sub">${esc(s)}</span></span>
             <span class="go">${icon('chevron_right')}</span>
           </a>`).join('')}
       </nav>
@@ -2424,6 +2430,49 @@
     el.querySelector('.vf-close').focus();
     videoOverlay = { el, close };
     load(index);
+  }
+
+  /* ---------------- Dove trovarlo: disponibilità e preordini ---------------- */
+  // Dati dal CMS ("Rivenditori"): sono la fonte unica anche per il sito busalogistica.it.
+  const R_LABEL = { available: ['Copie disponibili', 'check_circle'], few: ['Ultime copie', 'local_fire_department'], soldout: ['Esaurito', 'block'] };
+  function retailerBadges(r) {
+    const st = R_LABEL[r.status];
+    return (st ? `<span class="r-badge r-${r.status}">${icon(st[1], 'fill')}${st[0]}</span>` : '') + (r.preorder ? `<span class="r-badge r-preorder">${icon('event_available', 'fill')}Accetta preordini</span>` : '');
+  }
+  function viewRetailers(query) {
+    const data = window.MOVAT_RETAILERS || { list: [] };
+    const all = data.list || [];
+    const FILTERS = [['tutti', 'Tutti', () => true], ['copie', 'Con copie', (r) => r.status === 'available' || r.status === 'few'], ['preordini', 'Preordini', (r) => r.preorder]];
+    const f = FILTERS.find(([k]) => k === query.filtro) || FILTERS[0];
+    const list = all.filter(f[2]);
+    const tel = (p) => 'tel:' + String(p).replace(/[^\d+]/g, '').replace(/^(?!\+)/, '+39');
+    const anyPreorder = all.some((r) => r.preorder);
+    const html = `
+      <div class="page">
+        ${retailersPreview() ? `<div class="notice preview-note">${icon('visibility')}<span><b>Anteprima:</b> questa pagina la vedi solo tu, perché sei collegato al CMS. La pubblichi dal CMS, in “Rivenditori”.</span></div>` : ''}
+        <h1 class="page-title">Dove trovarlo</h1>
+        <p class="page-sub">I negozi dove trovare MÖVAT! e dove preordinarlo.</p>
+        ${data.restockNote ? `<div class="notice r-restock">${icon('local_shipping', 'fill')}<span>${esc(data.restockNote)}</span></div>` : ''}
+        ${anyPreorder ? `<section class="r-how" aria-labelledby="r-how-t"><h2 id="r-how-t">Come funziona il preordine</h2>
+          <ol><li><b>Scegli</b> un negozio con l’etichetta “Accetta preordini”.</li><li><b>Acquista e paga</b> il gioco direttamente in negozio.</li><li><b>Ritira</b> la tua copia quando sarà di nuovo disponibile.</li></ol>
+          <p class="small">Il pagamento avviene sempre in negozio, non online.</p></section>` : ''}
+        <div class="chips" role="group" aria-label="Filtra i negozi" style="margin-top:16px">${FILTERS.map(([k, l, fn]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${k === f[0]}">${l} (${all.filter(fn).length})</button>`).join('')}</div>
+        ${list.length ? `<div class="r-list">${list.map((r) => `
+          <article class="r-card">
+            <h3>${esc(r.name)}</h3>${r.city ? `<p class="r-city">${esc(r.city)}</p>` : ''}
+            ${retailerBadges(r) ? `<div class="r-badges">${retailerBadges(r)}</div>` : ''}
+            <p class="r-addr">${[r.address, r.zip].filter(Boolean).map(esc).join('<br>')}${r.phone ? `<br>Tel <a href="${tel(r.phone)}">${esc(r.phone)}</a>` : ''}</p>
+            <div class="r-actions">${r.mapsUrl ? `<a class="btn small secondary" href="${esc(r.mapsUrl)}" target="_blank" rel="noopener">${icon('directions')}Indicazioni</a>` : ''}${r.onlineUrl ? `<a class="btn small" href="${esc(r.onlineUrl)}" target="_blank" rel="noopener">${icon('shopping_cart')}Acquista online</a>` : ''}</div>
+          </article>`).join('')}</div>`
+          : `<div class="empty">${icon('storefront')}<h3>Nessun negozio in questo elenco</h3><p class="muted">Prova con “Tutti”.</p></div>`}
+        ${data.updatedAt ? `<p class="small muted" style="margin-top:16px;text-align:center">Disponibilità aggiornata al ${esc(new Date(data.updatedAt).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }))}. Prima di andare, chiama il negozio per conferma.</p>` : ''}
+      </div>`;
+    return {
+      section: 'retailers', headTitle: 'Dove trovarlo', back: '#/', title: 'Dove trovarlo', html,
+      mount() {
+        $view.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => go(buildHash('dove-trovarlo', { filtro: b.dataset.f === 'tutti' ? '' : b.dataset.f }))));
+      },
+    };
   }
 
   function viewPrivacy() {

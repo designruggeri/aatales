@@ -101,6 +101,7 @@
     ['voti', 'star', 'Voti'],
     ['messaggi', 'mail', 'Messaggi'],
     ['come-giocare', 'smart_display', 'Come giocare'],
+    ['rivenditori', 'storefront', 'Rivenditori'],
     ['faq', 'help', 'FAQ'],
     ['impostazioni', 'tune', 'Testi e impostazioni'],
     ['backup', 'cloud_download', 'Backup'],
@@ -117,7 +118,7 @@
     if (DATA && stale) { stale = false; try { await reload(); ME = { ...ME, ...(await api('GET', 'me')) }; } catch { /* si usano i dati già caricati */ } }
     if (!DATA) { $root.innerHTML = `<div class="empty">${icon('progress_activity', 'spin')} Caricamento…</div>`; try { await reload(); } catch (e) { $root.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; } }
     const [sec, id] = parts;
-    const views = { carte: id === 'importa' ? viewImport : id === 'audio' ? viewAudioImport : id ? viewCard : viewCards, modalita: id ? viewMode : viewModes, 'carte-proposte': id ? viewUserCardAdmin : viewUserCardsAdmin, voti: viewVotes, messaggi: viewMessages, 'come-giocare': id ? viewTutorial : viewTutorials, faq: id ? viewFaqItem : viewFaq, impostazioni: viewSettings, backup: viewBackup };
+    const views = { carte: id === 'importa' ? viewImport : id === 'audio' ? viewAudioImport : id ? viewCard : viewCards, modalita: id ? viewMode : viewModes, 'carte-proposte': id ? viewUserCardAdmin : viewUserCardsAdmin, voti: viewVotes, messaggi: viewMessages, 'come-giocare': id ? viewTutorial : viewTutorials, rivenditori: id ? viewRetailer : viewRetailers, faq: id ? viewFaqItem : viewFaq, impostazioni: viewSettings, backup: viewBackup };
     const view = sec ? views[sec] : viewDashboard;
     if (!view) return go('#/');
     const pending = DATA.modes.filter((m) => m.status === 'pending').length;
@@ -1341,6 +1342,101 @@
     document.getElementById('del')?.addEventListener('click', async (e) => {
       if (!confirm('Eliminare questo tutorial e il suo video?')) return;
       if (await act(e.currentTarget, () => api('DELETE', 'tutorials/' + encodeURIComponent(t.id)), 'Tutorial eliminato')) { dirty = false; go('#/come-giocare'); }
+    });
+  }
+
+  /* ---------------- Rivenditori: disponibilità e preordini ---------------- */
+  // Fonte unica: l'app (voce "Dove trovarlo") e il sito busalogistica.it leggono questi dati.
+  const R_STATUS = { available: 'Copie disponibili', few: 'Ultime copie', soldout: 'Esaurito', unknown: 'Da verificare' };
+  const fewCopies = () => Number(DATA.settings.fewCopies) || 3;
+  const retailerStatusOf = (r) => (Number.isInteger(r.copies) && r.copies >= 0 ? (r.copies === 0 ? 'soldout' : r.copies <= fewCopies() ? 'few' : 'available') : (R_STATUS[r.status] ? r.status : 'unknown'));
+  const rBadge = (st) => `<span class="badge r-${st}">${R_STATUS[st]}</span>`;
+  const retailers = () => [...(DATA.retailers || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  function viewRetailers($m) {
+    const list = retailers();
+    const on = DATA.settings.retailersPublic === true;
+    const lastUpd = list.map((r) => r.updatedAt).filter(Boolean).sort().pop();
+    $m.innerHTML = `
+      <div class="page-head"><div><h1>Rivenditori</h1><p class="muted">Disponibilità e preordini di MÖVAT!. Questi dati sono la fonte unica: li mostrano l’app (voce “Dove trovarlo”) e il sito busalogistica.it. Ultimo aggiornamento: ${fmtDate(lastUpd)}.</p></div>
+        <a class="btn" href="#/rivenditori/nuovo">${icon('add')}Nuovo rivenditore</a></div>
+      <div class="panel pub-panel ${on ? 'on' : ''}">
+        <div class="panel-head" style="margin-bottom:6px"><h2>${icon(on ? 'public' : 'visibility_off')} ${on ? 'Pubblicati: li vedono tutti' : 'In prova: li vedi solo tu'}</h2></div>
+        <p class="small">${on ? 'Disponibilità e preordini compaiono nell’app e sul sito busalogistica.it.' : 'Nell’app la voce “Dove trovarlo” la vedi solo tu (con l’etichetta “Anteprima”); sul sito le etichette di disponibilità non compaiono finché non pubblichi.'}</p>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="r-public" ${on ? 'checked' : ''}><span><b>Pubblica disponibilità e preordini</b></span></label>
+        <div class="form" style="margin-top:12px">
+          <div class="field"><label for="r-note">Avviso sul rifornimento <span class="opt">(facoltativo)</span></label><input id="r-note" type="text" maxlength="200" value="${esc(DATA.settings.restockNote || '')}" placeholder="Es. Le nuove copie sono previste per fine gennaio."><p class="help">Compare in cima a “Dove trovarlo” nell’app. Lascialo vuoto quando il gioco torna disponibile ovunque.</p></div>
+          <div class="field" style="max-width:280px"><label for="r-few">Soglia “Ultime copie”</label><input id="r-few" type="number" min="1" max="99" value="${fewCopies()}"><p class="help">Se indichi il numero di copie di un negozio, fino a questo numero compare “Ultime copie”; con 0 compare “Esaurito”.</p></div>
+        </div>
+        <div class="row" style="margin-top:10px"><button class="btn" id="r-pub-save">${icon('save')}Salva</button><a class="btn secondary" href="/#/dove-trovarlo" target="_blank" rel="noopener">${icon('open_in_new')}Apri nell’app</a></div>
+      </div>
+      <div class="panel"><div class="panel-head"><h2>Negozi</h2><span class="muted small">Usa le frecce per cambiare l’ordine (vale per app e sito).</span></div>
+        ${list.length ? `<div class="table-wrap"><table><thead><tr><th>Rivenditore</th><th>Disponibilità</th><th>Preordini</th><th>Aggiornato</th><th>Ordine</th></tr></thead><tbody>
+          ${list.map((r, i) => `<tr><td><a href="#/rivenditori/${esc(r.id)}" class="title" style="text-decoration:none;color:inherit">${esc(r.name)}</a><div class="muted small">${esc(r.city || '')}${r.published === false ? ' · <b>nascosto</b>' : ''}</div></td>
+            <td>${rBadge(retailerStatusOf(r))}${Number.isInteger(r.copies) ? `<div class="muted small">${r.copies} ${r.copies === 1 ? 'copia' : 'copie'} (interno)</div>` : ''}</td>
+            <td>${r.preorder ? '<span class="badge r-preorder">Accetta preordini</span>' : '<span class="muted small">No</span>'}</td>
+            <td class="muted small">${fmtDate(r.updatedAt)}</td>
+            <td class="row" style="flex-wrap:nowrap"><button class="btn secondary sm icon" data-mv="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Sposta su">${icon('arrow_upward')}</button>
+              <button class="btn secondary sm icon" data-mv="${i}" data-d="1" ${i < list.length - 1 ? '' : 'disabled'} aria-label="Sposta giù">${icon('arrow_downward')}</button></td></tr>`).join('')}
+          </tbody></table></div>` : `<p class="empty">${icon('storefront')} Nessun rivenditore.</p>`}
+      </div>`;
+    document.getElementById('r-pub-save').addEventListener('click', async (e) => {
+      const v = { retailersPublic: document.getElementById('r-public').checked, restockNote: document.getElementById('r-note').value, fewCopies: Number(document.getElementById('r-few').value) };
+      if (v.retailersPublic && !list.some((r) => retailerStatusOf(r) !== 'unknown' || r.preorder) && !confirm('Nessun negozio ha ancora una disponibilità o i preordini indicati: verranno mostrati senza etichette. Pubblicare comunque?')) return;
+      if (await act(e.currentTarget, () => api('PUT', 'settings', v), 'Impostazioni dei rivenditori salvate')) route();
+    });
+    $m.querySelectorAll('[data-mv]').forEach((b) => b.addEventListener('click', async () => {
+      const i = Number(b.dataset.mv), j = i + Number(b.dataset.d), ids = list.map((r) => r.id);
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      if (await act(b, () => api('POST', 'retailers-order', { ids }))) route();
+    }));
+  }
+  function viewRetailer($m, id) {
+    const isNew = id === 'nuovo';
+    const r = isNew ? { name: '', city: '', address: '', zip: '', phone: '', mapsUrl: '', onlineUrl: '', copies: null, status: 'unknown', preorder: false, published: true, note: '' } : (DATA.retailers || []).find((x) => x.id === id);
+    if (!r) { $m.innerHTML = `<p class="empty">Rivenditore non trovato. <a href="#/rivenditori">Torna ai rivenditori</a></p>`; return; }
+    $m.innerHTML = `
+      <a class="crumb" href="#/rivenditori">${icon('arrow_back')}Rivenditori</a>
+      <div class="page-head"><h1>${isNew ? 'Nuovo rivenditore' : esc(r.name)}</h1></div>
+      <form class="split" id="f" novalidate>
+        <div class="panel form">
+          <h2>Disponibilità</h2>
+          <div class="field"><label for="copies">Copie disponibili <span class="opt">(facoltativo, non viene pubblicato)</span></label><input id="copies" name="copies" type="number" min="0" max="9999" value="${Number.isInteger(r.copies) ? r.copies : ''}" placeholder="Lascia vuoto se non lo sai"><p class="help">Se lo indichi, lo stato si calcola da solo: 0 = “Esaurito”, fino a ${fewCopies()} = “Ultime copie”, oltre = “Copie disponibili”. Il numero resta qui nel CMS.</p></div>
+          <div class="field" id="status-field"><label for="status">Stato <span class="opt">(se non indichi le copie)</span></label><select id="status" name="status">${Object.entries(R_STATUS).map(([k, l]) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select><p class="help">“Da verificare” non mostra nessuna etichetta: usalo quando non hai conferme dal negozio.</p></div>
+          <p class="small">Stato mostrato: <span id="st-preview"></span></p>
+          <label class="check"><input type="checkbox" id="preorder" ${r.preorder ? 'checked' : ''}><span><b>Accetta preordini</b> (il cliente paga in negozio e ritira quando il gioco torna disponibile)</span></label>
+          <h2 style="margin-top:18px">Dati del negozio</h2>
+          <div class="field"><label for="name">Nome</label><input id="name" name="name" type="text" maxlength="80" value="${esc(r.name)}"></div>
+          <div class="field"><label for="city">Comune e provincia</label><input id="city" name="city" type="text" maxlength="80" value="${esc(r.city || '')}" placeholder="Es. Piacenza · PC"></div>
+          <div class="field"><label for="address">Indirizzo</label><input id="address" name="address" type="text" maxlength="120" value="${esc(r.address || '')}" placeholder="Es. Via Legnano, 4"></div>
+          <div class="field"><label for="zip">CAP e città</label><input id="zip" name="zip" type="text" maxlength="80" value="${esc(r.zip || '')}" placeholder="Es. 29121 Piacenza"></div>
+          <div class="field"><label for="phone">Telefono</label><input id="phone" name="phone" type="text" maxlength="40" value="${esc(r.phone || '')}"></div>
+          <div class="field"><label for="mapsUrl">Link “Indicazioni” <span class="opt">(Google Maps)</span></label><input id="mapsUrl" name="mapsUrl" type="url" maxlength="500" value="${esc(r.mapsUrl || '')}" placeholder="https://www.google.com/maps/…"></div>
+          <div class="field"><label for="onlineUrl">Link “Acquista online” <span class="opt">(facoltativo)</span></label><input id="onlineUrl" name="onlineUrl" type="url" maxlength="500" value="${esc(r.onlineUrl || '')}" placeholder="https://…"></div>
+          <div class="field"><label for="note">Note interne <span class="opt">(non pubblicate)</span></label><textarea id="note" name="note" rows="2" maxlength="500" placeholder="Es. sentito il 22/12, richiamare a gennaio">${esc(r.note || '')}</textarea></div>
+          <label class="check"><input type="checkbox" id="published" ${r.published !== false ? 'checked' : ''}>Visibile nell’app</label>
+          <div class="row"><button class="btn" type="submit">${icon('save')}${isNew ? 'Crea il rivenditore' : 'Salva le modifiche'}</button>
+            ${isNew ? '' : `<span class="spacer"></span><button class="btn danger" type="button" id="del">${icon('delete')}Elimina</button>`}</div>
+        </div>
+        <aside><div class="panel"><p class="small">${icon('info')} Sul sito busalogistica.it le schede dei negozi restano nella pagina MÖVAT!: da qui cambiano solo le etichette di disponibilità e preordine. Un negozio nuovo va aggiunto anche nella pagina del sito.</p>${isNew ? '' : `<p class="small muted">Codice per il sito: <code>${esc(r.id)}</code></p>`}</div></aside>
+      </form>`;
+    const $f = document.getElementById('f'); watchDirty($f);
+    const preview = () => {
+      const c = document.getElementById('copies').value;
+      const st = retailerStatusOf({ copies: c === '' ? null : Math.floor(Number(c)), status: document.getElementById('status').value });
+      document.getElementById('st-preview').innerHTML = rBadge(st) + (document.getElementById('preorder').checked ? ' <span class="badge r-preorder">Accetta preordini</span>' : '');
+      document.getElementById('status').disabled = c !== '';
+    };
+    $f.addEventListener('input', preview); preview();
+    $f.onsubmit = async (e) => {
+      e.preventDefault();
+      const v = { ...Object.fromEntries(new FormData($f)), status: document.getElementById('status').value, preorder: document.getElementById('preorder').checked, published: document.getElementById('published').checked };
+      if (!v.name.trim()) return toast('Il nome è obbligatorio', true);
+      const res = await act(e.submitter, () => (isNew ? api('POST', 'retailers', v) : api('PUT', 'retailers/' + encodeURIComponent(r.id), v)), isNew ? 'Rivenditore creato' : 'Modifiche salvate');
+      if (res) { dirty = false; go('#/rivenditori'); }
+    };
+    document.getElementById('del')?.addEventListener('click', async (e) => {
+      if (!confirm('Eliminare questo rivenditore? Sul sito la sua etichetta sparirà.')) return;
+      if (await act(e.currentTarget, () => api('DELETE', 'retailers/' + encodeURIComponent(r.id)), 'Rivenditore eliminato')) { dirty = false; go('#/rivenditori'); }
     });
   }
 

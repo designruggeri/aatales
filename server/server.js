@@ -171,6 +171,7 @@ function loadDb() {
 
 /*
  * Migrazione dei dati salvati con versioni precedenti (idempotente).
+ * v6: rivenditori (disponibilità e preordini), fonte unica per l'app e per il sito busalogistica.it.
  * v5: video tutorial ("Come giocare"), caricati dal CMS.
  * v4: avviso facoltativo prima dell'ascolto dell'audio di una carta (audioNote).
  * v3: FAQ collegate a più carte (cardIds).
@@ -219,7 +220,33 @@ function migrate(d) {
   }
   // v5: video tutorial della sezione "Come giocare".
   if (!Array.isArray(d.tutorials)) d.tutorials = [];
-  d.version = 5;
+  // v6: rivenditori. Si parte dai negozi già elencati sul sito, con disponibilità "da verificare".
+  if (!Array.isArray(d.retailers)) d.retailers = RETAILERS_SEED.map((r, i) => ({ ...retailerDefaults(), ...r, order: i, createdAt: now(), updatedAt: now() }));
+  d.version = 6;
+}
+/*
+ * Rivenditori: disponibilità e preordini.
+ * Lo stato mostrato al pubblico è uno di: available (copie disponibili), few (ultime copie), soldout (esaurito),
+ * unknown (da verificare: nessuna etichetta). Se nel CMS si indica il numero di copie, lo stato si ricava da lì
+ * (0 = esaurito, fino alla soglia = ultime copie); il numero resta interno e non viene mai pubblicato.
+ */
+const RETAILER_STATUSES = ['available', 'few', 'soldout', 'unknown'];
+const retailerDefaults = () => ({ city: '', address: '', zip: '', phone: '', mapsUrl: '', onlineUrl: '', copies: null, status: 'unknown', preorder: false, published: true, note: '' });
+const mapsFor = (q) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+const RETAILERS_SEED = [
+  { id: 'libreria-romagnosi', name: 'Libreria Romagnosi', city: 'Piacenza · PC', address: 'Via Giandomenico Romagnosi, 31', zip: '29121 Piacenza', phone: '0523 338474', mapsUrl: mapsFor('Libreria Romagnosi, Via Giandomenico Romagnosi, 31, 29121 Piacenza'), onlineUrl: 'https://www.libreriaromagnosi.it/scheda.asp?id=933635&ricpag=1&db=v' },
+  { id: 'libreria-postumia', name: 'Libreria Postumia', city: 'Piacenza · PC', address: 'Via Emilia Pavese, 105', zip: '29121 Piacenza', phone: '0523 489984', mapsUrl: mapsFor('Libreria Postumia, Via Emilia Pavese, 105, 29121 Piacenza') },
+  { id: 'industria-casearia-serafini', name: 'Industria Casearia Serafini', city: 'Piacenza · PC', address: 'Strada Agazzana, 59', zip: '29121 Piacenza', phone: '0523 778218', mapsUrl: mapsFor('Industria Casearia Serafini, Strada Agazzana, 59, 29121 Piacenza') },
+  { id: 'spaccio-serafini', name: 'Spaccio Serafini', city: 'Piacenza · PC', address: 'Via Calzolai, 14', zip: '29121 Piacenza', phone: '0523 778218', mapsUrl: mapsFor('Spaccio Serafini, Via Calzolai, 14, 29121 Piacenza') },
+  { id: 'kzero', name: 'KZero', city: 'Piacenza · PC', address: 'Via Radini-Tedeschi, 72', zip: '29122 Piacenza', phone: '333 462 6566', mapsUrl: mapsFor('KZero, Via Radini-Tedeschi, 72, 29122 Piacenza') },
+  { id: 'il-cartolibraio', name: 'Il Cartolibraio', city: "Ponte dell'Olio · PC", address: 'Via V. Veneto, 112', zip: "29028 Ponte dell'Olio (PC)", phone: '0523 877275', mapsUrl: mapsFor("Il Cartolibraio, Via V. Veneto, 112, 29028 Ponte dell'Olio (PC)") },
+  { id: 'libreria-fahrenheit-451', name: 'Libreria Fahrenheit 451', city: 'Piacenza · PC', address: 'Via Legnano, 4', zip: '29121 Piacenza', phone: '0523 335725', mapsUrl: mapsFor('Libreria Fahrenheit 451, Via Legnano, 4, 29121 Piacenza') },
+  { id: 'macelleria-lommi', name: 'Macelleria Lommi', city: 'Carpaneto Piacentino · PC', address: 'Via Vittorio Veneto, 15', zip: '29013 Carpaneto Piacentino (PC)', phone: '0523 852362', mapsUrl: mapsFor('Macelleria Lommi, Via Vittorio Veneto, 15, 29013 Carpaneto Piacentino (PC)') },
+];
+const FEW_COPIES_DEFAULT = 3;
+function retailerStatus(r, few = FEW_COPIES_DEFAULT) {
+  if (Number.isInteger(r.copies) && r.copies >= 0) return r.copies === 0 ? 'soldout' : r.copies <= few ? 'few' : 'available';
+  return RETAILER_STATUSES.includes(r.status) ? r.status : 'unknown';
 }
 const AUDIO_NOTE_DEFAULT = 'Attenzione: nella frase in dialetto c’è una parola un po’ volgare. Se ci sono bambini, valuta tu se farla ascoltare.';
 const clampInt = (v, lo, hi, def) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : def; };
@@ -489,13 +516,30 @@ function tutorialsAccess(req) {
   const admin = !!(req && isAuthed(req));
   return { visible: admin, preview: admin };
 }
+// Rivenditori: come "Come giocare", restano in anteprima (solo per chi è collegato al CMS) finché non si pubblicano.
+function retailersAccess(req) {
+  if (db.settings.retailersPublic === true) return { visible: true, preview: false };
+  const admin = !!(req && isAuthed(req));
+  return { visible: admin, preview: admin };
+}
+// Dati pubblici dei rivenditori (senza numero di copie e note interne). Usati dall'app e dal sito.
+function publicRetailers(access) {
+  const s = db.settings;
+  const few = clampInt(s.fewCopies, 1, 99, FEW_COPIES_DEFAULT);
+  const list = !access.visible ? [] : (db.retailers || []).filter((r) => r.published !== false).sort((a, z) => (a.order ?? 0) - (z.order ?? 0))
+    .map((r) => ({ id: r.id, name: r.name, city: r.city || null, address: r.address || null, zip: r.zip || null, phone: r.phone || null,
+      mapsUrl: r.mapsUrl || null, onlineUrl: r.onlineUrl || null, status: retailerStatus(r, few), preorder: !!r.preorder }));
+  const stamps = (db.retailers || []).map((r) => r.updatedAt).filter(Boolean).sort();
+  return { visible: access.visible, preview: access.preview, restockNote: s.restockNote || '', updatedAt: stamps[stamps.length - 1] || null, retailers: list };
+}
 function publicContent(req) {
   const s = db.settings;
   const tut = tutorialsAccess(req);
+  const ret = publicRetailers(retailersAccess(req));
   return {
     config: {
       turnstileSiteKey: sec.turnstileMode() === 'on' ? sec.CONFIG.turnstile.siteKey : null, antibot: sec.turnstileMode(),
-      tutorials: tut, mail: mailReady(), rankMinVotes: s.rankMinVotes || 5, proposalsPerDay: s.proposalsPerDay || 3,
+      tutorials: tut, retailers: { visible: ret.visible, preview: ret.preview }, mail: mailReady(), rankMinVotes: s.rankMinVotes || 5, proposalsPerDay: s.proposalsPerDay || 3,
       cardRatio: Number(s.cardRatio) || 63 / 88, cardMaker: s.cardMaker, welcome: s.welcome, homeSubs: homeSubsOf(s), contact: contactOf(s), cardSizes: cardSizesOf(s.cardSizes), footerText: s.footerText, credits: s.credits ?? CREDITS, busaLogo: s.busaLogo || null, privacy: s.privacy, privacyIsPlaceholder: !!s.privacyIsPlaceholder },
     cards: db.cards.map(({ id, number, name, copies, color, icon, dialect, translation, text, audio, image, audioNote }) =>
       ({ id, number, name, copies, color, icon, dialect: dialect || null, translation: translation || null, text: text || null, audio: audio || null, image: image || null, audioNote: audioNote || undefined })),
@@ -509,6 +553,7 @@ function publicContent(req) {
     })),
     tutorials: !tut.visible ? [] : (db.tutorials || []).filter((t) => t.published !== false && t.video).sort((a, z) => (a.order ?? 0) - (z.order ?? 0))
       .map(({ id, title, label, description, video, poster }) => ({ id, title, label: label || null, description, video, poster: poster || null })),
+    retailers: ret.visible ? { restockNote: ret.restockNote, updatedAt: ret.updatedAt, list: ret.retailers } : null,
     faqCategories: db.faqCategories,
     faq: [...db.faq].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((f) => ({
       // I pulsanti verso altre sezioni non vengono più mostrati (portavano fuori dalle FAQ).
@@ -538,6 +583,16 @@ const on = (method, pattern, handler, opts = {}) => {
 
 /* --- API pubbliche --- */
 on('GET', '/api/content', (req) => publicContent(req));
+// Rivenditori per il sito busalogistica.it (lettura da un altro dominio: CORS solo per le origini indicate).
+// Nessun cookie: il sito vede solo i dati pubblicati.
+const RETAILERS_ORIGINS = String(process.env.RETAILERS_ORIGINS || 'https://www.busalogistica.it,https://busalogistica.it').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+on('GET', '/api/retailers', (req, _p, res) => {
+  const origin = String(req.headers.origin || '').toLowerCase();
+  res.setHeader('Vary', 'Origin');
+  if (RETAILERS_ORIGINS.includes(origin)) res.setHeader('Access-Control-Allow-Origin', origin);
+  const { preview, ...out } = publicRetailers({ visible: db.settings.retailersPublic === true, preview: false });
+  return out;
+});
 
 // Copertina inviata da un giocatore: solo JPG/PNG/WEBP veri (controllo dei primi byte), max 4 MB.
 async function saveCover(cover) {
@@ -1300,6 +1355,41 @@ on('POST', '/api/admin/tutorials-order', async (req) => {
   await save(); return { ok: true };
 });
 
+/* Rivenditori */
+const httpsUrl = (v, label) => {
+  const u = str(v, 500);
+  if (u && !/^https:\/\/[^\s"<>]+$/i.test(u)) throw new HttpError(422, `${label}: inserisci un indirizzo che inizia con https://`);
+  return u;
+};
+function retailerFrom(b, existing = {}) {
+  const name = str(b.name, 80);
+  if (!name) throw new HttpError(422, 'Il nome del rivenditore è obbligatorio');
+  const raw = b.copies === '' || b.copies == null ? null : Math.floor(Number(b.copies));
+  if (raw !== null && !(raw >= 0 && raw <= 9999)) throw new HttpError(422, 'Le copie devono essere un numero da 0 in su (oppure lascia vuoto)');
+  const status = RETAILER_STATUSES.includes(b.status) ? b.status : 'unknown';
+  return { ...retailerDefaults(), ...existing, name, city: str(b.city, 80), address: str(b.address, 120), zip: str(b.zip, 80), phone: str(b.phone, 40),
+    mapsUrl: httpsUrl(b.mapsUrl, 'Indicazioni'), onlineUrl: httpsUrl(b.onlineUrl, 'Acquisto online'), copies: raw, status,
+    preorder: b.preorder === true || b.preorder === 'true', published: b.published !== false && b.published !== 'false', note: str(b.note, 500), updatedAt: now() };
+}
+on('POST', '/api/admin/retailers', async (req) => {
+  const b = await readJson(req);
+  const r = { id: uniqueId(b.name, db.retailers), ...retailerFrom(b), order: Math.max(-1, ...db.retailers.map((x) => x.order ?? 0)) + 1, createdAt: now() };
+  db.retailers.push(r); await save(); return r;
+});
+on('PUT', '/api/admin/retailers/:id', async (req, p) => {
+  const i = db.retailers.findIndex((r) => r.id === p.id); if (i < 0) throw new HttpError(404, 'Rivenditore non trovato');
+  db.retailers[i] = retailerFrom(await readJson(req), db.retailers[i]); await save(); return db.retailers[i];
+});
+on('DELETE', '/api/admin/retailers/:id', async (req, p) => {
+  if (!db.retailers.some((r) => r.id === p.id)) throw new HttpError(404, 'Rivenditore non trovato');
+  db.retailers = db.retailers.filter((r) => r.id !== p.id); await save(); return { ok: true };
+});
+on('POST', '/api/admin/retailers-order', async (req) => {
+  const { ids } = await readJson(req);
+  (ids || []).forEach((id, i) => { const r = db.retailers.find((x) => x.id === id); if (r) r.order = i; });
+  await save(); return { ok: true };
+});
+
 /* Impostazioni e testi */
 on('GET', '/api/admin/privacy-template', () => privacyTemplate());
 on('PUT', '/api/admin/settings', async (req) => {
@@ -1325,6 +1415,9 @@ on('PUT', '/api/admin/settings', async (req) => {
   if ('cardRatio' in b) { const r = Number(b.cardRatio); if (r > 0.3 && r < 3) s.cardRatio = r; }
   if ('proposalsPerDay' in b) s.proposalsPerDay = clampInt(b.proposalsPerDay, 1, 50, s.proposalsPerDay || 3);
   if ('tutorialsPublic' in b) s.tutorialsPublic = b.tutorialsPublic === true;
+  if ('retailersPublic' in b) s.retailersPublic = b.retailersPublic === true;
+  if ('restockNote' in b) s.restockNote = str(b.restockNote, 200);
+  if ('fewCopies' in b) s.fewCopies = clampInt(b.fewCopies, 1, 99, FEW_COPIES_DEFAULT);
   if ('rankMinVotes' in b) s.rankMinVotes = clampInt(b.rankMinVotes, 1, 100, s.rankMinVotes || 5);
   if ('privacy' in b && Array.isArray(b.privacy)) {
     s.privacy = b.privacy.map((x) => ({ title: str(x.title, 120), text: str(x.text, 5000) })).filter((x) => x.title || x.text);

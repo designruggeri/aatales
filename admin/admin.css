@@ -85,6 +85,11 @@ p { margin: 0; }
 .badge.rejected { background: var(--red-soft); color: var(--red); }
 .badge.demo { background: #f1e9ff; color: #5a2bb0; }
 .badge.count { background: var(--red); color: #fff; min-width: 22px; justify-content: center; }
+/* Rivenditori: stati di disponibilità */
+.badge.r-available { background: var(--lime-soft); color: var(--green-dark); }
+.badge.r-few { background: var(--yellow-soft); color: var(--yellow-ink); }
+.badge.r-soldout { background: var(--red-soft); color: var(--red); }
+.badge.r-preorder { background: #f1e9ff; color: #5a2bb0; }
 .badge .ms { font-size: 15px; }
 
 .stat { background: var(--paper); border: 1px solid var(--stroke); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); text-decoration: none; color: inherit; display: block; }
