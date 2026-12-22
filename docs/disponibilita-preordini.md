@@ -25,9 +25,9 @@ Tutti gli elementi nuovi hanno un'etichetta che inizia con **“Disponibilità �
 | Elemento | Dove |
 |---|---|
 | Disponibilità · Banner “MÖVAT! sta andando a ruba!” | sezione subito sotto il menu |
-| Disponibilità · Come funziona il preordine | riga in “Dove trovare MÖVAT”, sopra i negozi |
+| Disponibilità · Come funziona il preordine | riga in “Dove trovare MÖVAT”, sopra i negozi: **nascosta** dal 22/12/2026 (si riattiva da Visibilità) |
 | Disponibilità · Pulsante web-app | nella riga precedente; compare solo quando i dati sono pubblicati |
-| Disponibilità · Script etichette dai Rivenditori della web-app | nella riga precedente, non visibile |
+| Disponibilità · Script etichette dai Rivenditori della web-app | nella colonna “Proposta negozi” (sotto i negozi), non visibile: non va nascosto né eliminato finché servono le etichette |
 | Disponibilità · FAQ Posso preordinare MÖVAT!? | nelle FAQ, prima di “Hai una domanda su MÖVAT?” |
 
 Ogni scheda negozio ha la classe `busa-negozio--<codice>`. Il codice è quello indicato nel CMS, nella pagina del negozio, alla voce “Codice per il sito”. Un negozio nuovo va aggiunto **sia** nel CMS **sia** nella pagina del sito, copiando una scheda esistente e cambiando il codice nella classe.
