@@ -1,6 +1,8 @@
 # MÖVAT! — Disponibilità e preordini
 
-Aggiornamento di dicembre 2026: MÖVAT! è quasi esaurito e le nuove copie sono previste per fine gennaio 2027.
+Aggiornamento di dicembre 2026: MÖVAT! è quasi esaurito e sono previste nuove copie.
+
+**Nessuna data di uscita della ristampa va pubblicata** (banner, FAQ, avviso sul rifornimento nel CMS): scelta del 22/12/2026.
 
 ## Dove si gestiscono i dati: una sola fonte
 
