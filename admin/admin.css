@@ -118,7 +118,7 @@ td.num { font-variant-numeric: tabular-nums; }
 .field label, .field .label { display: block; font-weight: 800; margin-bottom: 5px; font-size: 14px; }
 .field .opt { color: var(--muted); font-weight: 600; }
 .field .help { color: var(--muted); font-size: 13px; margin-top: 4px; font-weight: 600; }
-input[type=text], input[type=number], input[type=email], input[type=password], input[type=search], input[type=url], select, textarea {
+input[type=text], input[type=number], input[type=email], input[type=password], input[type=search], input[type=url], input[type=date], input[type=month], select, textarea {
   width: 100%; min-height: 42px; border: 1px solid #cfdac9; border-radius: 10px; background: #fff; padding: 9px 12px;
 }
 textarea { min-height: 96px; resize: vertical; line-height: 1.45; }
@@ -291,3 +291,30 @@ tr.excluded td:last-child, tr.excluded td:nth-last-child(2) { opacity: 1; }
 .pub-panel { border-color: #f2cf5b; background: #fffbea; }
 .pub-panel.on { border-color: var(--green-light); background: #f6fcf2; }
 .pub-panel h2 { display: flex; align-items: center; gap: 8px; }
+
+/* Rivenditori */
+.badge.av-available { background: var(--lime-soft); color: var(--green-dark); }
+.badge.av-last { background: #ffe9d1; color: #8a4500; }
+.badge.av-soldout { background: #e6e8e5; color: #4a5248; }
+.badge.av-unverified { background: #fff; color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--stroke); }
+.shop-sum { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 14px; font-weight: 800; }
+.shop-sum .muted { flex-basis: 100%; font-weight: 600; }
+td.num { font-variant-numeric: tabular-nums; text-align: right; font-weight: 700; }
+.note-line { display: flex; align-items: center; gap: 4px; color: var(--yellow-ink); margin-top: 2px; }
+.note-line .ms { font-size: 15px; }
+.grid-3c { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 14px; }
+@media (max-width: 860px) { .grid-3c { grid-template-columns: 1fr; } }
+.radio-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.radio-pill, .field label.radio-pill { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--stroke); background: #fff; font-weight: 800; font-size: 14px; cursor: pointer; margin: 0 !important; }
+.radio-pill input { position: absolute; opacity: 0; pointer-events: none; }
+.radio-pill .ms { font-size: 18px; color: var(--muted); }
+.radio-pill:has(input:checked) { border-color: var(--green); box-shadow: 0 0 0 2px var(--green) inset; background: var(--lime-soft); }
+.radio-pill:has(input:checked) .ms { color: var(--green-dark); }
+.radio-pill:has(input:focus-visible) { outline: 3px solid #1292e8; outline-offset: 2px; }
+.radio-pill.av-last:has(input:checked) { border-color: #e07a12; box-shadow: 0 0 0 2px #e07a12 inset; background: #fff3e6; }
+.radio-pill.av-soldout:has(input:checked) { border-color: #6b7368; box-shadow: 0 0 0 2px #6b7368 inset; background: #eef0ed; }
+.radio-pill.av-unverified:has(input:checked), .radio-pill.pending:has(input:checked) { border-color: #c9a227; box-shadow: 0 0 0 2px #c9a227 inset; background: #fffbea; }
+.private-panel { border-color: #f2cf5b; background: #fffdf3; }
+.panel h2 .ms { vertical-align: -3px; color: var(--green); }
+.banner-fs { border: 1.5px dashed var(--stroke); border-radius: 12px; padding: 12px 14px; margin: 0; }
+.banner-fs legend { padding: 0 6px; }

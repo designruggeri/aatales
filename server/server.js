@@ -39,6 +39,7 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const sec = require('./security');
+const shop = require('./shop');
 
 const ROOT = path.resolve(__dirname, '..');
 const PUBLIC_DIR = path.join(ROOT, 'app');
@@ -171,6 +172,7 @@ function loadDb() {
 
 /*
  * Migrazione dei dati salvati con versioni precedenti (idempotente).
+ * v6: rivenditori (disponibilità, preordini, dati riservati) e stato commerciale del gioco.
  * v5: video tutorial ("Come giocare"), caricati dal CMS.
  * v4: avviso facoltativo prima dell'ascolto dell'audio di una carta (audioNote).
  * v3: FAQ collegate a più carte (cardIds).
@@ -219,7 +221,9 @@ function migrate(d) {
   }
   // v5: video tutorial della sezione "Come giocare".
   if (!Array.isArray(d.tutorials)) d.tutorials = [];
-  d.version = 5;
+  // v6: rivenditori e stato commerciale; i negozi già elencati sul sito Busa partono "da verificare".
+  shop.migrateShop(d, uid, now);
+  d.version = 6;
 }
 const AUDIO_NOTE_DEFAULT = 'Attenzione: nella frase in dialetto c’è una parola un po’ volgare. Se ci sono bambini, valuta tu se farla ascoltare.';
 const clampInt = (v, lo, hi, def) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : def; };
@@ -509,6 +513,9 @@ function publicContent(req) {
     })),
     tutorials: !tut.visible ? [] : (db.tutorials || []).filter((t) => t.published !== false && t.video).sort((a, z) => (a.order ?? 0) - (z.order ?? 0))
       .map(({ id, title, label, description, video, poster }) => ({ id, title, label: label || null, description, video, poster: poster || null })),
+    // Rivenditori: solo i campi pubblici (vedi server/shop.js).
+    shop: shop.publicShop(db),
+    retailers: shop.publicRetailers(db),
     faqCategories: db.faqCategories,
     faq: [...db.faq].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((f) => ({
       // I pulsanti verso altre sezioni non vengono più mostrati (portavano fuori dalle FAQ).
@@ -538,6 +545,13 @@ const on = (method, pattern, handler, opts = {}) => {
 
 /* --- API pubbliche --- */
 on('GET', '/api/content', (req) => publicContent(req));
+// Rivenditori in sola lettura per il sito Busa Logistica (e altri siti): nessun dato commerciale né nota interna.
+// Leggibile da qualunque sito (CORS aperto: sono informazioni pubbliche), con una breve cache.
+on('GET', '/api/public/rivenditori', (req) => {
+  const base = baseUrl(req);
+  return { __json: { updatedAt: now(), page: base ? base + '/rivenditori' : null, game: shop.publicShop(db), retailers: shop.publicRetailers(db) },
+    headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=300' } };
+});
 
 // Copertina inviata da un giocatore: solo JPG/PNG/WEBP veri (controllo dei primi byte), max 4 MB.
 async function saveCover(cover) {
@@ -1300,6 +1314,28 @@ on('POST', '/api/admin/tutorials-order', async (req) => {
   await save(); return { ok: true };
 });
 
+/* Rivenditori: disponibilità, preordini e dati riservati (vedi server/shop.js) */
+const shopErr = (e) => { throw e.status ? new HttpError(e.status, e.message) : e; };
+on('POST', '/api/admin/retailers', async (req) => {
+  let r; try { r = shop.retailerFrom(await readJson(req), shop.newRetailer(), now); } catch (e) { shopErr(e); }
+  r = { id: uid('shop_'), ...r, order: Math.max(-1, ...db.retailers.map((x) => x.order ?? 0)) + 1, createdAt: now() };
+  db.retailers.push(r); await save(); return r;
+});
+on('PUT', '/api/admin/retailers/:id', async (req, p) => {
+  const i = db.retailers.findIndex((r) => r.id === p.id); if (i < 0) throw new HttpError(404, 'Rivenditore non trovato');
+  try { db.retailers[i] = shop.retailerFrom(await readJson(req), db.retailers[i], now); } catch (e) { shopErr(e); }
+  await save(); return db.retailers[i];
+});
+on('DELETE', '/api/admin/retailers/:id', async (req, p) => {
+  if (!db.retailers.some((r) => r.id === p.id)) throw new HttpError(404, 'Rivenditore non trovato');
+  db.retailers = db.retailers.filter((r) => r.id !== p.id); await save(); return { ok: true };
+});
+on('POST', '/api/admin/retailers-order', async (req) => {
+  const { ids } = await readJson(req);
+  (ids || []).forEach((id, i) => { const r = db.retailers.find((x) => x.id === id); if (r) r.order = i; });
+  await save(); return { ok: true };
+});
+
 /* Impostazioni e testi */
 on('GET', '/api/admin/privacy-template', () => privacyTemplate());
 on('PUT', '/api/admin/settings', async (req) => {
@@ -1325,6 +1361,7 @@ on('PUT', '/api/admin/settings', async (req) => {
   if ('cardRatio' in b) { const r = Number(b.cardRatio); if (r > 0.3 && r < 3) s.cardRatio = r; }
   if ('proposalsPerDay' in b) s.proposalsPerDay = clampInt(b.proposalsPerDay, 1, 50, s.proposalsPerDay || 3);
   if ('tutorialsPublic' in b) s.tutorialsPublic = b.tutorialsPublic === true;
+  if (b.shop && typeof b.shop === 'object') { try { s.shop = shop.shopSettingsFrom(b.shop, s.shop); } catch (e) { shopErr(e); } }
   if ('rankMinVotes' in b) s.rankMinVotes = clampInt(b.rankMinVotes, 1, 100, s.rankMinVotes || 5);
   if ('privacy' in b && Array.isArray(b.privacy)) {
     s.privacy = b.privacy.map((x) => ({ title: str(x.title, 120), text: str(x.text, 5000) })).filter((x) => x.title || x.text);
@@ -1389,10 +1426,13 @@ const server = http.createServer(async (req, res) => {
       try { params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])); } catch { throw new HttpError(400, 'Indirizzo non valido'); }
       const out = await r.handler(req, params, res);
       if (out && out.__html) return send(res, 200, out.__html, { 'Content-Type': 'text/html; charset=utf-8' });
+      if (out && out.__json) return send(res, 200, out.__json, out.headers);
       return send(res, 200, out ?? { ok: true });
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Metodo non consentito');
     if (p === '/admin') { res.writeHead(301, { Location: '/admin/' }); return res.end(); }
+    // Indirizzo stabile e condivisibile della pagina dei rivenditori (sito Busa, social, QR code).
+    if (/^\/(rivenditori|dove-trovarlo|preordini)\/?$/.test(p)) { res.writeHead(302, { Location: '/#/rivenditori', 'Cache-Control': 'no-cache' }); return res.end(); }
     if (p.startsWith('/admin/')) return serveStatic(req, res, ADMIN_DIR, p.slice('/admin/'.length));
     if (p.startsWith('/uploads/')) return serveStatic(req, res, UPLOAD_DIR, p.slice('/uploads/'.length));
     return serveStatic(req, res, PUBLIC_DIR, p.slice(1));

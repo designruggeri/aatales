@@ -15,6 +15,8 @@
       window.MOVAT_FAQ_CATEGORIES = d.faqCategories;
       window.MOVAT_USER_CARDS = d.userCards || [];
       window.MOVAT_TUTORIALS = d.tutorials || [];
+      window.MOVAT_RETAILERS = d.retailers || [];
+      window.MOVAT_CONFIG.shop = d.shop || null;
       API = true;
     }
   } catch { /* nessun server: modalità dimostrativa */ }
@@ -149,6 +151,7 @@
       case 'faq': out = viewFaq(query); break;
       case 'contatti': out = viewContact(); break;
       case 'privacy': out = viewPrivacy(); break;
+      case 'rivenditori': out = viewRetailers(query); break;
       case 'come-giocare': out = tutorialsOn() ? viewTutorials() : viewNotFound(); break;
       default: out = viewNotFound();
     }
@@ -269,6 +272,7 @@
         <img class="truck" src="assets/img/camioncino.png" alt="Il camioncino Busa che corre tra le carte">
       </header>
       <p class="welcome">${esc(CONFIG.welcome || 'Il gioco continua qui!')}</p>
+      ${homeBanner()}
       <nav class="home-links" aria-label="Sezioni dell'app">
         ${links.map(([k, t, s, img]) => `
           <a class="home-link" href="#/${k}">
@@ -281,7 +285,7 @@
         ${CONFIG.busaLogo ? `<img class="busa-logo" src="${esc(CONFIG.busaLogo)}" alt="Busa Trasporti e Logistica">`
           : `<div class="busa">busa<small>TRASPORTI E LOGISTICA</small></div>`}
         <p style="margin-top:10px">${esc(CONFIG.footerText ?? 'MÖVAT! è un gioco di Busa Trasporti e Logistica')}</p>
-        <p style="margin-top:6px"><a href="${CONFIG.privacyUrl}">Informativa privacy</a>${creditLines().length ? ` · <a href="#" data-credits>Credits</a>` : ''}</p>
+        <p style="margin-top:6px">${SHOP() ? `<a href="#/rivenditori">Dove trovarlo</a> · ` : ''}<a href="${CONFIG.privacyUrl}">Informativa privacy</a>${creditLines().length ? ` · <a href="#" data-credits>Credits</a>` : ''}</p>
       </footer>`,
     };
   }
@@ -2425,6 +2429,138 @@
     videoOverlay = { el, close };
     load(index);
   }
+
+  /* ---------------- DOVE TROVARLO: rivenditori, disponibilità e preordini ---------------- */
+  // Indicatori di disponibilità (colori in app.css). "Non verificata" è neutro e invita a contattare il negozio.
+  const AVAIL_UI = {
+    available: ['Disponibile', 'check_circle'],
+    last: ['Ultime copie', 'hourglass_bottom'],
+    soldout: ['Esaurito', 'block'],
+    unverified: ['Non verificata', 'help'],
+  };
+  const SHOP = () => CONFIG.shop || null;
+  const restockText = () => SHOP()?.restock || '';
+  const bannerText = (t) => String(t || '').replace(/\{data\}/g, restockText() || 'breve');
+  const fmtDay = (d) => new Date(d + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
+
+  function shopCard(r) {
+    const [label, ic] = AVAIL_UI[r.availability] || AVAIL_UI.unverified;
+    const verified = r.availability !== 'unverified';
+    // Con disponibilità da verificare o esaurita il link al sito non promette l'acquisto.
+    const siteLabel = r.availability === 'available' || r.availability === 'last' ? r.websiteLabel : 'Sito del negozio';
+    const place = [r.zip, r.city].filter(Boolean).join(' ') + (r.province && r.province !== r.city ? ` (${r.province})` : '');
+    return `<article class="shop-card av-${esc(r.availability)}">
+      <h3>${esc(r.name)}</h3>
+      <p class="sc-city">${icon('location_on', 'fill')}${esc([r.city, r.province].filter(Boolean).join(' · '))}</p>
+      <div class="sc-tags">
+        <span class="avail-tag av-${esc(r.availability)}">${icon(ic, 'fill')}${verified ? label : 'Disponibilità non verificata'}</span>
+        ${r.preordersActive ? `<span class="pre-tag">${icon('event_available', 'fill')}Preordini attivi</span>` : ''}
+      </div>
+      ${verified ? (r.availabilityUpdatedAt ? `<p class="sc-date">Aggiornato il ${esc(fmtDay(r.availabilityUpdatedAt))}</p>` : '')
+        : `<p class="sc-note">${icon('call')}Chiama il negozio per sapere se ha copie prima di andare.</p>`}
+      ${r.preordersActive && r.preorderInfo ? `<p class="sc-pre"><b>Come preordinare qui:</b> ${esc(r.preorderInfo)}</p>` : ''}
+      <p class="sc-addr">${esc(r.address)}${place.trim() ? `<br>${esc(place)}` : ''}</p>
+      <div class="sc-actions">
+        ${r.phoneHref ? `<a class="btn small" href="${esc(r.phoneHref)}">${icon('call', 'fill')}${esc(r.phone)}</a>` : ''}
+        <a class="btn small secondary" href="${esc(r.mapsUrl)}" target="_blank" rel="noopener">${icon('directions', 'fill')}Indicazioni</a>
+        ${r.website ? `<a class="btn small secondary" href="${esc(r.website)}" target="_blank" rel="noopener">${icon('open_in_new')}${esc(siteLabel)}</a>` : ''}
+        ${r.shopEmail ? `<a class="btn small ghost" href="mailto:${esc(r.shopEmail)}">${icon('mail')}Email</a>` : ''}
+      </div>
+    </article>`;
+  }
+
+  function viewRetailers(query) {
+    const sh = SHOP() || {};
+    const list = window.MOVAT_RETAILERS || [];
+    const campaign = !!sh.preorderCampaign;
+    // Filtri combinabili: "disponibili" (Disponibile o Ultime copie) e "preordini". Nessun filtro = Tutti.
+    const f = new Set(String(query.f || '').split(',').filter((k) => k === 'disponibili' || (k === 'preordini' && campaign)));
+    const restock = restockText();
+    const statusIcon = { available: 'check_circle', last: 'hourglass_bottom', soldout: 'inventory_2', incoming: 'local_shipping' }[sh.status] || 'local_shipping';
+    const html = `
+      <div class="page">
+        <h1 class="page-title">Dove trovarlo</h1>
+        <p class="page-sub">I negozi dove trovare MÖVAT!${campaign ? ' e dove preordinarlo' : ''}.</p>
+        ${sh.statusLabel ? `<div class="stock-strip st-${esc(sh.status)}"><span class="ss-ic">${icon(statusIcon, 'fill')}</span>
+          <span><b>${esc(sh.statusLabel)}</b>${restock && sh.status !== 'available' ? `<span>Prossimo rifornimento: ${esc(restock)}</span>` : ''}</span></div>` : ''}
+        ${campaign ? `<section class="preorder-how" aria-labelledby="ph-title">
+          <h2 id="ph-title"><span class="ph-tag">Carico extra!</span>Come preordinare MÖVAT!?</h2>
+          <ol>
+            <li><span><b>Scegli uno dei rivenditori aderenti.</b> <button type="button" class="link-btn" data-only-pre>Mostra solo loro</button></span></li>
+            <li><span><b>Acquista e paga il gioco</b> direttamente presso il negozio.</span></li>
+            <li><span><b>Ritira la tua copia</b> non appena tornerà disponibile.</span></li>
+          </ol>
+          <p class="ph-date">${icon('local_shipping', 'fill')}${restock ? `Nuove copie previste indicativamente per ${esc(restock)}.` : 'Nuove copie in arrivo a breve.'}</p>
+        </section>` : ''}
+        <div class="chips shop-filters" role="group" aria-label="Filtra i rivenditori">
+          <button type="button" class="chip" data-f="" aria-pressed="${!f.size}">Tutti i rivenditori</button>
+          <button type="button" class="chip" data-f="disponibili" aria-pressed="${f.has('disponibili')}">${icon('check_circle')}Copie disponibili</button>
+          ${campaign ? `<button type="button" class="chip" data-f="preordini" aria-pressed="${f.has('preordini')}">${icon('event_available')}Preordini attivi</button>` : ''}
+        </div>
+        <div id="results"></div>
+        ${sh.contactEmail ? `<a class="faq-contact" href="mailto:${esc(sh.contactEmail)}?subject=${encodeURIComponent('Vorrei proporre MÖVAT! nel mio negozio')}">
+          <span class="fc-ic">${icon('storefront', 'fill')}</span><span class="fc-txt"><b>Vuoi proporre MÖVAT! nel tuo negozio?</b><span>Scrivici: ti mettiamo in contatto con il team Busa.</span></span>${icon('chevron_right')}</a>` : ''}
+      </div>`;
+    function draw() {
+      const out = list.filter((r) => (!f.has('disponibili') || r.availability === 'available' || r.availability === 'last') && (!f.has('preordini') || r.preordersActive));
+      const $r = document.getElementById('results');
+      if (!out.length) {
+        const why = !list.length ? 'L’elenco dei negozi è in aggiornamento. Torna a controllare presto.'
+          : f.has('preordini') && !list.some((r) => r.preordersActive) ? 'I negozi stanno confermando l’adesione ai preordini: torna a controllare presto, oppure chiedi al tuo negozio di fiducia.'
+          : 'Nessun negozio ha confermato copie con questi filtri. Prova a togliere un filtro oppure chiama il negozio più vicino.';
+        $r.innerHTML = `<div class="empty">${icon('storefront')}<h3>Nessun negozio da mostrare</h3><p class="muted">${why}</p>
+          ${f.size ? `<button class="btn small" type="button" id="reset" style="margin-top:12px">${icon('restart_alt')}Mostra tutti i rivenditori</button>` : ''}</div>`;
+        document.getElementById('reset')?.addEventListener('click', () => setFilters([]));
+        return;
+      }
+      $r.innerHTML = `<p class="muted shop-count">${out.length} ${out.length === 1 ? 'negozio' : 'negozi'}</p><div class="shop-list">${out.map(shopCard).join('')}</div>`;
+    }
+    function setFilters(keys) {
+      f.clear(); keys.forEach((k) => f.add(k));
+      setQuery(f.size ? { f: [...f].join(',') } : {});
+      $view.querySelectorAll('[data-f]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.f ? f.has(b.dataset.f) : !f.size));
+      draw();
+    }
+    return {
+      section: 'rivenditori', headTitle: 'Dove trovarlo', back: '#/', title: 'Dove trovare MÖVAT!', html,
+      mount() {
+        draw();
+        $view.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => {
+          const k = b.dataset.f;
+          if (!k) return setFilters([]);
+          const next = new Set(f); if (next.has(k)) next.delete(k); else next.add(k);
+          setFilters([...next]);
+        }));
+        $view.querySelector('[data-only-pre]')?.addEventListener('click', () => {
+          setFilters(['preordini']);
+          document.querySelector('.shop-filters')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      },
+    };
+  }
+
+  // Banner informativo in Home (dal CMS). Chi lo chiude non lo rivede finché titolo e testo non cambiano.
+  function homeBanner() {
+    const b = SHOP()?.banner;
+    if (!b || !b.on || !b.title) return '';
+    const key = 'banner-chiuso', sig = (b.title + '|' + b.text).slice(0, 300);
+    if (store.get(key, '') === sig) return '';
+    return `<aside class="home-banner" aria-label="Avviso">
+      <a class="hb-link" href="#/rivenditori">
+        ${b.label ? `<span class="hb-label">${esc(b.label)}</span>` : ''}
+        <b class="hb-title">${esc(b.title)}</b>
+        ${b.text ? `<span class="hb-text">${esc(bannerText(b.text))}</span>` : ''}
+        <span class="hb-cta">${esc(b.cta || 'Disponibilità e preordini')}${icon('arrow_forward')}</span>
+        <img class="hb-truck" src="assets/img/camioncino.png" alt="">
+      </a>
+      <button type="button" class="hb-close" aria-label="Chiudi l’avviso" data-sig="${esc(sig)}">${icon('close')}</button>
+    </aside>`;
+  }
+  document.addEventListener('click', (e) => {
+    const x = e.target.closest('.hb-close'); if (!x) return;
+    store.set('banner-chiuso', x.dataset.sig);
+    x.closest('.home-banner')?.remove();
+  });
 
   function viewPrivacy() {
     return {

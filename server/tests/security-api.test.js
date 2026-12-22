@@ -389,6 +389,23 @@ const modeProposal = (cards, extra = {}) => ({ title: 'Prova sicurezza ' + Math.
       const html = await new Client(B).get('/');
       check('Intestazione Content-Security-Policy presente', /script-src 'self' https:\/\/challenges\.cloudflare\.com/.test(html.headers.get('content-security-policy') || '') && html.headers.get('x-frame-options') === 'DENY');
     }
+
+    /* 12. Rivenditori: dati commerciali e note interne solo nel CMS */
+    {
+      const d = (await admin.adm('GET', 'data')).json;
+      const r0 = d.retailers[0];
+      check('Rivenditori: i negozi già presenti partono "Non verificata" / "In attesa di conferma"', d.retailers.length > 0 && d.retailers.every((r) => r.availability === 'unverified' && r.preorders === 'pending'));
+      const up = await admin.adm('PUT', 'retailers/' + r0.id, { ...r0, availability: 'available', preorders: 'active', stockLeft: '7', restockRequested: '30', preordersCount: '4', internalNotes: 'NOTA-SEGRETA-123' });
+      check('Rivenditori: scheda aggiornata dal CMS', up.status === 200 && up.json.stockLeft === 7);
+      const noAuth = await new Client(B).req('PUT', '/api/admin/retailers/' + r0.id, { name: 'x' }, { 'X-Movat-Cms': '1' });
+      check('Rivenditori: modifica senza accesso rifiutata', noAuth.status === 401);
+      for (const u of ['/api/content', '/api/public/rivenditori']) {
+        const t = (await new Client(B).get(u)).text;
+        check('Rivenditori: nessun dato riservato in ' + u, !/NOTA-SEGRETA-123|stockLeft|restockRequested|preordersCount|internalNotes/.test(t) && /"preordersActive":true/.test(t));
+      }
+      const pub = await new Client(B).get('/api/public/rivenditori');
+      check('Rivenditori: endpoint per il sito Busa leggibile da altri siti (CORS)', pub.headers.get('access-control-allow-origin') === '*');
+    }
   } catch (e) { check('Errore imprevisto nei test', false, e.stack); }
 
   console.log(results.join('\n'));
