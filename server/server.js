@@ -61,7 +61,7 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.webp': 'image/webp', '.gif': 'image/gif', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.md': 'text/plain; charset=utf-8',
-  '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.webm': 'audio/webm',
+  '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.webm': 'video/webm', '.mp4': 'video/mp4',
 };
 // Tipi accettati negli upload del CMS (niente SVG/HTML: verrebbero serviti dallo stesso dominio).
 const UPLOAD_TYPES = {
@@ -147,7 +147,7 @@ function seedFromDemo() {
         status: 'published', source: 'demo', createdAt: c.date + 'T10:00:00.000Z', publishedAt: c.date + 'T12:00:00.000Z', updatedAt: now() };
     }),
     faqCategories: [...w.MOVAT_FAQ_CATEGORIES],
-    faq: w.MOVAT_FAQ.map((f, i) => ({ id: f.id, category: f.category, q: f.q, a: f.a, cardId: f.cardId || '', showInList: f.showInList !== false, actionLabel: f.action?.label || '', actionHref: f.action?.href || '', order: i, demo: /segnaposto/i.test(f.q) })),
+    faq: w.MOVAT_FAQ.map((f, i) => ({ id: f.id, category: f.category, q: f.q, a: f.a, cardIds: f.cardIds || (f.cardId ? [f.cardId] : []), showInList: f.showInList !== false, actionLabel: f.action?.label || '', actionHref: f.action?.href || '', order: i, demo: /segnaposto/i.test(f.q) })),
   };
 }
 
@@ -171,6 +171,9 @@ function loadDb() {
 
 /*
  * Migrazione dei dati salvati con versioni precedenti (idempotente).
+ * v5: video tutorial ("Come giocare"), caricati dal CMS.
+ * v4: avviso facoltativo prima dell'ascolto dell'audio di una carta (audioNote).
+ * v3: FAQ collegate a più carte (cardIds).
  * v2: voti legati all'impronta dell'identificativo anonimo del browser (campo "voter"), un solo voto
  *     per browser e contenuto, esclusioni dal CMS; messaggi dei contatti; notifiche email con verifica.
  */
@@ -198,12 +201,27 @@ function migrate(d) {
     if (!seen.has(k)) seen.set(k, v);
   }
   d.votes = d.votes.filter((v) => seen.get(voteKeyOf(v)) === v);
+  // v4: avviso facoltativo prima dell'ascolto; la carta "Mano fortunata" lo riceve già compilato (nell'audio c'è una parola volgare).
+  for (const c of d.cards || []) {
+    if (!('audioNote' in c)) {
+      const isMano = String(c.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]+/g, ' ').trim() === 'mano fortunata';
+      c.audioNote = isMano ? AUDIO_NOTE_DEFAULT : '';
+    }
+  }
+  // v3: una FAQ può citare più carte (cardIds), al posto della singola cardId.
+  for (const f of d.faq || []) {
+    if (!Array.isArray(f.cardIds)) f.cardIds = f.cardId ? [f.cardId] : [];
+    delete f.cardId;
+  }
   for (const list of [d.modes, d.userCards]) for (const x of list) {
     if (!('votingSuspended' in x)) x.votingSuspended = false;
     if (!x.notify) x.notify = { status: 'none' };
   }
-  d.version = 2;
+  // v5: video tutorial della sezione "Come giocare".
+  if (!Array.isArray(d.tutorials)) d.tutorials = [];
+  d.version = 5;
 }
+const AUDIO_NOTE_DEFAULT = 'Attenzione: nella frase in dialetto c’è una parola un po’ volgare. Se ci sono bambini, valuta tu se farla ascoltare.';
 const clampInt = (v, lo, hi, def) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : def; };
 const voteTargetKey = (v) => (v.cardId ? 'card:' + v.cardId : 'mode:' + v.modeId);
 const voteKeyOf = (v) => voteTargetKey(v) + '|' + v.voter;
@@ -426,7 +444,7 @@ async function serveStatic(req, res, baseDir, relPath, { spa } = {}) {
     const headers = { 'Content-Type': type, ...SECURITY_HEADERS, 'Cache-Control': /\.(html|js|css|json)$/.test(file) ? 'no-cache' : 'public, max-age=86400' };
     // Supporto Range per l'audio (avanzamento nel player).
     const range = req.headers.range && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
-    if (range && type.startsWith('audio/')) {
+    if (range && (type.startsWith('audio/') || type.startsWith('video/'))) {
       const start = range[1] ? Number(range[1]) : 0;
       const end = range[2] ? Math.min(Number(range[2]), st.size - 1) : st.size - 1;
       if (start > end || start >= st.size) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end(); }
@@ -451,8 +469,10 @@ function ratingFor(modeId, key = 'modeId') {
   for (const v of db.votes) if (v[key] === modeId && !v.excluded) { sum += v.value; count++; }
   return { ratingSum: sum, ratingCount: count };
 }
+// Credits (voce nel footer dell'app): una riga per voce, "Ruolo: Nome". Modificabili dal CMS.
+const CREDITS = 'Sviluppo web-app: Andrea Ruggeri\nPronuncia in dialetto: Andrea Bergonzi\nProdotta da: Busa Logistica S.r.l.';
 // Testi sotto le 4 voci della Home, modificabili dal CMS.
-const HOME_SUBS = { ascolta: 'Le carte e ascolta il dialetto', scopri: 'Le modalità e carte create dagli utenti', crea: 'Le tue modalità di gioco', faq: 'Le risposte alle domande sul gioco' };
+const HOME_SUBS = { ascolta: 'Le carte e ascolta il dialetto', scopri: 'Le modalità e carte create dagli utenti', crea: 'Le tue modalità di gioco', faq: 'Le risposte alle domande sul gioco', tutorial: 'I video tutorial per imparare a giocare' };
 const homeSubsOf = (s) => Object.fromEntries(Object.keys(HOME_SUBS).map((k) => [k, (s.homeSubs && s.homeSubs[k]) || HOME_SUBS[k]]));
 // Box "Contattaci" in fondo alle FAQ, modificabile dal CMS.
 const CONTACT = { text: 'Non trovi la risposta? Contattaci!', email: 'a.ruggeri@busatrasportisrl.it', subject: 'Ho una domanda riguardo a Movat' };
@@ -462,15 +482,23 @@ const CARD_SIZES = { list: [78, 40, 100], detail: [68, 40, 100], preview: [74, 4
 const cardSizesOf = (v = {}) => Object.fromEntries(Object.entries(CARD_SIZES).map(([k, [d, min, max]]) => {
   const n = Math.round(Number(v && v[k])); return [k, n >= min && n <= max ? n : d];
 }));
-function publicContent() {
+// "Come giocare" resta nascosta finché non viene pubblicata dal CMS; nel frattempo la vede solo chi ha
+// effettuato l'accesso al CMS nello stesso browser (anteprima).
+function tutorialsAccess(req) {
+  if (db.settings.tutorialsPublic === true) return { visible: true, preview: false };
+  const admin = !!(req && isAuthed(req));
+  return { visible: admin, preview: admin };
+}
+function publicContent(req) {
   const s = db.settings;
+  const tut = tutorialsAccess(req);
   return {
     config: {
       turnstileSiteKey: sec.turnstileMode() === 'on' ? sec.CONFIG.turnstile.siteKey : null, antibot: sec.turnstileMode(),
-      mail: mailReady(), rankMinVotes: s.rankMinVotes || 5, proposalsPerDay: s.proposalsPerDay || 3,
-      cardRatio: Number(s.cardRatio) || 63 / 88, cardMaker: s.cardMaker, welcome: s.welcome, homeSubs: homeSubsOf(s), contact: contactOf(s), cardSizes: cardSizesOf(s.cardSizes), footerText: s.footerText, busaLogo: s.busaLogo || null, privacy: s.privacy, privacyIsPlaceholder: !!s.privacyIsPlaceholder },
-    cards: db.cards.map(({ id, number, name, copies, color, icon, dialect, translation, text, audio, image }) =>
-      ({ id, number, name, copies, color, icon, dialect: dialect || null, translation: translation || null, text: text || null, audio: audio || null, image: image || null })),
+      tutorials: tut, mail: mailReady(), rankMinVotes: s.rankMinVotes || 5, proposalsPerDay: s.proposalsPerDay || 3,
+      cardRatio: Number(s.cardRatio) || 63 / 88, cardMaker: s.cardMaker, welcome: s.welcome, homeSubs: homeSubsOf(s), contact: contactOf(s), cardSizes: cardSizesOf(s.cardSizes), footerText: s.footerText, credits: s.credits ?? CREDITS, busaLogo: s.busaLogo || null, privacy: s.privacy, privacyIsPlaceholder: !!s.privacyIsPlaceholder },
+    cards: db.cards.map(({ id, number, name, copies, color, icon, dialect, translation, text, audio, image, audioNote }) =>
+      ({ id, number, name, copies, color, icon, dialect: dialect || null, translation: translation || null, text: text || null, audio: audio || null, image: image || null, audioNote: audioNote || undefined })),
     modes: db.modes.filter((m) => m.status === 'published').map((m) => ({
       id: m.id, title: m.title, author: m.author, date: (m.publishedAt || m.createdAt).slice(0, 10), players: m.players,
       description: m.description, rules: m.rules, cards: m.cards, cover: m.cover || null, official: m.source === 'busa', icon: m.icon || null, iconScale: m.iconScale || 70, iconX: m.iconX || 0, iconY: m.iconY || 0, votingOpen: !m.votingSuspended, ...ratingFor(m.id),
@@ -479,10 +507,12 @@ function publicContent() {
       id: c.id, title: c.title, dialect: c.dialect, translation: c.translation, text: c.text, author: c.author,
       date: (c.publishedAt || c.createdAt).slice(0, 10), updatedAt: c.updatedAt, votingOpen: !c.votingSuspended, ...ratingFor(c.id, 'cardId'),
     })),
+    tutorials: !tut.visible ? [] : (db.tutorials || []).filter((t) => t.published !== false && t.video).sort((a, z) => (a.order ?? 0) - (z.order ?? 0))
+      .map(({ id, title, label, description, video, poster }) => ({ id, title, label: label || null, description, video, poster: poster || null })),
     faqCategories: db.faqCategories,
     faq: [...db.faq].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((f) => ({
       // I pulsanti verso altre sezioni non vengono più mostrati (portavano fuori dalle FAQ).
-      id: f.id, category: f.category, q: f.q, a: f.a, cardId: f.cardId || undefined, showInList: f.cardId ? f.showInList !== false : true,
+      id: f.id, category: f.category, q: f.q, a: f.a, cardIds: f.cardIds?.length ? f.cardIds : undefined, showInList: f.cardIds?.length ? f.showInList !== false : true,
     })),
   };
 }
@@ -507,7 +537,7 @@ const on = (method, pattern, handler, opts = {}) => {
 };
 
 /* --- API pubbliche --- */
-on('GET', '/api/content', () => publicContent());
+on('GET', '/api/content', (req) => publicContent(req));
 
 // Copertina inviata da un giocatore: solo JPG/PNG/WEBP veri (controllo dei primi byte), max 4 MB.
 async function saveCover(cover) {
@@ -765,25 +795,38 @@ on('POST', '/api/contact', async (req, _p, res) => {
     const f = fieldsCheck();
     const topic = Object.prototype.hasOwnProperty.call(TOPICS, b.topic) ? b.topic : (f.errors.topic = 'Scegli un argomento', 'altro');
     const message = f.text(b, 'message', { label: 'Messaggio', max: 2000, min: 10, required: true, multiline: true });
-    const wantsReply = b.wantsReply === true;
-    // L'email serve solo se si chiede una risposta.
-    const email = f.email(b, 'email', wantsReply);
+    // Come ricevere la risposta: nell'app (sullo stesso browser), via email oppure nessuna risposta.
+    const replyVia = ['none', 'app', 'email'].includes(b.replyVia) ? b.replyVia : (b.wantsReply === true ? 'email' : 'none');
+    const wantsReply = replyVia !== 'none';
+    // L'email serve solo se si chiede la risposta via email.
+    const email = f.email(b, 'email', replyVia === 'email');
     f.fail();
     const rules = [sec.rule('contactPerAid', ctx.aid.hash), sec.rule('contactPerAidDay', ctx.aid.hash), sec.rule('contactPerIp', ctx.ipKey)];
     peekLimit(rules, (r) => `Hai già inviato diversi messaggi. Riprova tra ${waitText(r.retryAfter)}.`);
     await antibot(b, 'contact', ctx);
     limit(rules, (r) => `Hai già inviato diversi messaggi. Riprova tra ${waitText(r.retryAfter)}.`);
-    const msg = { id: uid('msg_'), topic, message, wantsReply, email: wantsReply ? email : (email || ''), status: 'new', adminNote: '', createdAt: now(), aidHash: ctx.aid.hash, ipKey: ctx.ipKey };
+    const msg = { id: uid('msg_'), topic, message, wantsReply, replyVia, email: email || '', replies: [], status: 'new', adminNote: '', createdAt: now(), aidHash: ctx.aid.hash, ipKey: ctx.ipKey };
     db.messages.push(msg);
     await save();
     // Avviso solo al team (indirizzi impostati nel CMS): nessuna copia viene inviata all'indirizzo indicato dall'utente.
     const to = teamEmails();
     if (mailReady() && to.length) {
       const base = baseUrl(req);
-      sendMail({ to, subject: `MÖVAT! — nuovo messaggio: ${TOPICS[topic]}`, text: `È arrivato un nuovo messaggio dal modulo contatti (${TOPICS[topic]}${wantsReply ? ', chiede una risposta' : ''}).\n\n${base ? `Leggilo nel CMS: ${base}/admin/#/messaggi/${msg.id}` : 'Leggilo nel CMS, sezione Messaggi.'}` });
+      sendMail({ to, subject: `MÖVAT! — nuovo messaggio: ${TOPICS[topic]}`, text: `È arrivato un nuovo messaggio dal modulo contatti (${TOPICS[topic]}${replyVia === 'email' ? ', chiede una risposta via email' : replyVia === 'app' ? ', chiede una risposta nell’app' : ''}).\n\n${base ? `Leggilo nel CMS: ${base}/admin/#/messaggi/${msg.id}` : 'Leggilo nel CMS, sezione Messaggi.'}` });
     }
-    return { ok: true, message: wantsReply ? 'Ti risponderemo all’indirizzo indicato.' : 'Grazie! Il team Busa lo leggerà presto.' };
+    return { ok: true, replyVia, message: replyVia === 'email' ? 'Ti risponderemo all’indirizzo indicato. La risposta la trovi anche qui, nella pagina Contatti.'
+      : replyVia === 'app' ? 'Troverai la risposta qui, nella pagina Contatti, aprendo l’app da questo telefono.' : 'Grazie! Il team Busa lo leggerà presto.' };
   });
+});
+// Messaggi inviati da questo browser, con le risposte del team (riconosciuti dal cookie anonimo, nessun account).
+on('GET', '/api/my-messages', (req) => {
+  limit([sec.rule('myVotesPerIp', sec.ipBucket(sec.clientIp(req)))]);
+  const aid = sec.readAid(req);
+  if (!aid) return { messages: [] };
+  const messages = db.messages.filter((m) => m.aidHash === aid.hash).sort((a, z) => z.createdAt.localeCompare(a.createdAt)).slice(0, 20)
+    .map((m) => ({ id: m.id, topic: m.topic, message: m.message, createdAt: m.createdAt, replyVia: m.replyVia || (m.wantsReply ? 'email' : 'none'),
+      replies: (m.replies || []).map((r) => ({ id: r.id, text: r.text, at: r.at })) }));
+  return { messages };
 });
 
 /* --- Conferma email e disattivazione notifiche (link nelle email) --- */
@@ -909,7 +952,7 @@ on('GET', '/api/admin/data', () => ({
   modes: db.modes.map((m) => adminProposal(m, db.modes, 'mode')),
   userCards: db.userCards.map((c) => adminProposal(c, db.userCards, 'card')),
   votes: db.votes.map(({ voter, ipKey, ...v }) => ({ ...v, voterTag: voter.startsWith('demo-') ? 'demo' : voter.startsWith('legacy-') ? 'prec-' + voter.slice(7, 13) : tag(voter), networkTag: tag(ipKey) })),
-  messages: db.messages.map(({ aidHash, ipKey, ...m }) => ({ ...m, browserTag: tag(aidHash), networkTag: tag(ipKey) })),
+  messages: db.messages.map(({ aidHash, ipKey, ...m }) => ({ ...m, replyVia: m.replyVia || (m.wantsReply ? 'email' : 'none'), replies: m.replies || [], inApp: !!aidHash, browserTag: tag(aidHash), networkTag: tag(ipKey) })),
 }));
 
 /* Carte */
@@ -923,6 +966,8 @@ function cardFrom(b, existing = {}) {
     ...existing, number, copies, name: str(b.name, 60), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : (existing.color || '#439626'),
     icon: str(b.icon, 40) || existing.icon || 'style', dialect: str(b.dialect, 300), translation: str(b.translation, 300), text: str(b.text, 1500),
     audio: str(b.audio, 300), image: str(b.image, 300), demo: false,
+    // Avviso mostrato prima di ascoltare l'audio (es. parole non adatte ai bambini). Se non arriva, resta quello salvato.
+    audioNote: 'audioNote' in b ? str(b.audioNote, 200) : (existing.audioNote || ''),
   };
 }
 on('POST', '/api/admin/cards', async (req) => {
@@ -944,7 +989,7 @@ on('DELETE', '/api/admin/cards/:id', async (req, p) => {
   if (used.length && url.searchParams.get('force') !== '1') throw new HttpError(409, `La carta è usata in ${used.length} modalità: ${used.map((m) => m.title).join(', ')}`);
   db.cards = db.cards.filter((c) => c.id !== p.id);
   for (const m of used) delete m.cards[p.id];
-  db.faq.forEach((f) => { if (f.cardId === p.id) f.cardId = ''; });
+  db.faq.forEach((f) => { f.cardIds = (f.cardIds || []).filter((id) => id !== p.id); });
   await save(); return { ok: true };
 });
 
@@ -997,12 +1042,83 @@ on('DELETE', '/api/admin/modes/:id', async (req, p) => {
 });
 
 /* Carte proposte dai giocatori */
+// Importazione di più carte proposte da un file (es. carte arrivate via WhatsApp): restano "In attesa".
+// Le carte già presenti (stesso contenuto) vengono saltate, così reimportare lo stesso file non crea doppioni.
+async function saveSourceImage(img) {
+  if (!img || !img.data) return '';
+  const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[img.type];
+  if (!ext) throw new HttpError(415, 'Immagine in un formato non supportato');
+  const buf = Buffer.from(String(img.data), 'base64');
+  if (!buf.length || buf.length > 6 * 1024 * 1024) throw new HttpError(413, 'Immagine troppo grande');
+  const m = buf.subarray(0, 12);
+  const ok = (ext === '.jpg' && m[0] === 0xff && m[1] === 0xd8) || (ext === '.png' && m.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])))
+    || (ext === '.webp' && m.subarray(0, 4).toString() === 'RIFF' && m.subarray(8, 12).toString() === 'WEBP');
+  if (!ok) throw new HttpError(415, 'Il file non è un’immagine valida');
+  const name = `proposta-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}${ext}`;
+  await fsp.writeFile(path.join(UPLOAD_DIR, name), buf);
+  return 'uploads/' + name;
+}
+// Aggiornamento del solo testo (effetto di gioco) di carte proposte già presenti, riconosciute dal titolo
+// (con o senza emoji, anche titoli alternativi) oppure dalla frase nel fumetto. Tutte le copie vengono aggiornate.
+// Non tocca le carte Busa originali né titolo, frase, traduzione, immagini, autore o stato.
+const ADMIN_TEXT_MAX = 600;
+const matchKey = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+on('POST', '/api/admin/user-cards/update-texts', async (req) => {
+  const b = await readJson(req);
+  if (!Array.isArray(b.updates) || !b.updates.length || b.updates.length > 300) throw new HttpError(422, 'Il file non contiene aggiornamenti');
+  const results = [], notFound = [], errors = [];
+  for (const [i, u] of b.updates.entries()) {
+    const label = (u && typeof u.title === 'string' && u.title.trim()) || `Voce ${i + 1}`;
+    const text = plainText(u && u.text, { multiline: true });
+    if (!text) { errors.push(`${label}: testo mancante o non valido`); continue; }
+    if (text.length > ADMIN_TEXT_MAX) { errors.push(`${label}: testo troppo lungo (${text.length}/${ADMIN_TEXT_MAX})`); continue; }
+    const titles = new Set([u.title, ...(Array.isArray(u.aliases) ? u.aliases : [])].map(matchKey).filter(Boolean));
+    const dialect = matchKey(u.dialect);
+    const hits = db.userCards.filter((c) => titles.has(matchKey(c.title)) || (dialect && matchKey(c.dialect) === dialect));
+    if (!hits.length) { notFound.push(label); continue; }
+    let updated = 0;
+    for (const c of hits) if (c.text !== text) { c.text = text; c.updatedAt = now(); updated++; }
+    results.push({ title: label, found: hits.map((c) => ({ id: c.id, title: c.title, status: c.status })), updated, unchanged: hits.length - updated });
+  }
+  if (results.some((r) => r.updated)) await save();
+  return { ok: true, results, notFound, errors, overPlayerLimit: results.filter((r) => b.updates.find((u) => u.title === r.title)?.text.length > db.settings.cardMaker.limits.text).map((r) => r.title) };
+});
+on('POST', '/api/admin/user-cards/import', async (req) => {
+  const b = await readJson(req);
+  if (!Array.isArray(b.cards) || !b.cards.length || b.cards.length > 200) throw new HttpError(422, 'Il file non contiene carte da importare');
+  const L = db.settings.cardMaker.limits;
+  const created = [], skipped = [], errors = [];
+  for (const [i, x] of b.cards.entries()) {
+    const label = `Carta ${i + 1}${x && x.title ? ` (“${str(x.title, 40)}”)` : ''}`;
+    if (!x || typeof x !== 'object') { errors.push(`${label}: dati non validi`); continue; }
+    const f = fieldsCheck();
+    const data = {
+      title: f.text(x, 'title', { label: 'Titolo', max: L.title, required: true }),
+      dialect: f.text(x, 'dialect', { label: 'Frase in dialetto', max: L.dialect, multiline: true }),
+      translation: f.text(x, 'translation', { label: 'Traduzione', max: L.translation, multiline: true }),
+      text: f.text(x, 'text', { label: 'Testo', max: L.text, multiline: true }),
+    };
+    if (Object.keys(f.errors).length) { errors.push(`${label}: ${Object.values(f.errors).join(', ')}`); continue; }
+    const hash = contentHash([data.title, data.dialect, data.text]);
+    if (db.userCards.some((c) => c.contentHash === hash)) { skipped.push(data.title); continue; }
+    const sourceImage = await saveSourceImage(x.sourceImage);
+    const rec = {
+      id: uniqueId(data.title, db.userCards), ...data, author: str(x.author, 30) || 'Da completare', email: '', note: str(x.note, 600),
+      adminNote: str(x.adminNote, 1000), sourceImage, status: 'pending', source: 'importata', createdAt: now(), publishedAt: null, updatedAt: now(),
+      contentHash: hash, votingSuspended: false, notify: { status: 'none' },
+    };
+    db.userCards.push(rec); created.push(rec.title);
+  }
+  if (created.length) await save();
+  return { ok: true, created: created.length, skipped, errors };
+});
 on('PUT', '/api/admin/user-cards/:id', async (req, p) => {
   const c = db.userCards.find((x) => x.id === p.id); if (!c) throw new HttpError(404, 'Carta non trovata');
   const b = await readJson(req);
   const L = db.settings.cardMaker.limits;
   if ('title' in b && !str(b.title, L.title)) throw new HttpError(422, 'Il titolo è obbligatorio');
-  for (const k of ['title', 'dialect', 'translation', 'text']) if (k in b) c[k] = str(b[k], L[k]);
+  // Il limite di caratteri vale per i giocatori; il team può salvare un testo della carta fino a 600 caratteri.
+  for (const k of ['title', 'dialect', 'translation', 'text']) if (k in b) c[k] = str(b[k], k === 'text' ? Math.max(L.text, ADMIN_TEXT_MAX) : L[k]);
   if ('email' in b && str(b.email, 200) !== (c.email || '') && c.notify?.status && c.notify.status !== 'none') c.notify = { status: 'none', stopHash: c.notify.stopHash };
   for (const [k, max] of [['author', 30], ['email', 200], ['adminNote', 1000]]) if (k in b) c[k] = str(b[k], max);
   if ('votingSuspended' in b) c.votingSuspended = b.votingSuspended === true || b.votingSuspended === 'true';
@@ -1050,6 +1166,23 @@ on('POST', '/api/admin/votes/clear', async (req) => {
 });
 
 /* Messaggi del modulo contatti (visibili solo nel CMS) */
+// Risposta del team: visibile nell'app a chi ha scritto e, se ha chiesto l'email, inviata anche per email.
+on('POST', '/api/admin/messages/:id/reply', async (req, p) => {
+  const m = db.messages.find((x) => x.id === p.id); if (!m) throw new HttpError(404, 'Messaggio non trovato');
+  const b = await readJson(req);
+  const text = plainText(b.text, { multiline: true });
+  if (!text) throw new HttpError(422, 'Scrivi la risposta');
+  if (text.length > 3000) throw new HttpError(422, 'Risposta troppo lunga (massimo 3000 caratteri)');
+  const reply = { id: uid('rep_'), text, at: now(), by: admin.user, inApp: !!m.aidHash, emailed: false };
+  if (b.sendEmail === true && m.email && mailReady()) {
+    // Solo la risposta del team: il messaggio originale non viene ricopiato nell'email.
+    reply.emailed = await sendMail({ to: m.email, subject: 'MÖVAT! — risposta dal team Busa', text: `Ciao,\n\necco la risposta al messaggio che ci hai inviato dall’app MÖVAT!:\n\n${text}\n\nIl team Busa` });
+  }
+  m.replies = [...(m.replies || []), reply];
+  m.status = 'answered'; m.updatedAt = now();
+  await save();
+  return { ok: true, inApp: reply.inApp, emailed: reply.emailed };
+});
 on('PUT', '/api/admin/messages/:id', async (req, p) => {
   const m = db.messages.find((x) => x.id === p.id); if (!m) throw new HttpError(404, 'Messaggio non trovato');
   const b = await readJson(req);
@@ -1065,10 +1198,13 @@ function faqFrom(b, existing = {}) {
   const a = (Array.isArray(b.a) ? b.a : String(b.a || '').split(/\n\s*\n/)).map((x) => str(x, 2000)).filter(Boolean);
   if (!a.length) throw new HttpError(422, 'La risposta è obbligatoria');
   const category = db.faqCategories.includes(b.category) ? b.category : db.faqCategories[0];
-  const cardId = db.cards.some((c) => c.id === b.cardId) ? b.cardId : '';
-  // Una FAQ collegata a una carta può comparire solo sulla carta, senza entrare nella lista FAQ.
-  const showInList = !cardId || !(b.showInList === false || b.showInList === 'false' || b.showInList === 'card');
-  return { ...existing, q: str(b.q, 300), a, category, cardId, showInList,
+  // Carte citate: solo carte esistenti, senza doppioni (accetta anche il vecchio campo singolo cardId).
+  const asked = Array.isArray(b.cardIds) ? b.cardIds : b.cardId ? [b.cardId] : [];
+  const cardIds = [...new Set(asked.map(String))].filter((id) => db.cards.some((c) => c.id === id)).slice(0, 50);
+  // Una FAQ collegata a carte può comparire solo sulle carte, senza entrare nella lista FAQ.
+  const showInList = !cardIds.length || !(b.showInList === false || b.showInList === 'false' || b.showInList === 'card');
+  const { cardId: _old, ...rest } = existing;
+  return { ...rest, q: str(b.q, 300), a, category, cardIds, showInList,
     actionLabel: str(b.actionLabel, 40), actionHref: str(b.actionHref, 300), demo: false };
 }
 on('POST', '/api/admin/faq', async (req) => {
@@ -1095,6 +1231,75 @@ on('PUT', '/api/admin/faq-categories', async (req) => {
   db.faqCategories = list; await save(); return { ok: true, categories: list };
 });
 
+/* Come giocare: video tutorial */
+const MAX_VIDEO = Math.max(10, Number(process.env.MAX_VIDEO_MB) || 500) * 1024 * 1024;
+// Caricamento di un video: il file arriva così com'è (non in base64) e viene scritto direttamente su disco.
+// Si accettano solo MP4 e WebM veri (controllo dei primi byte).
+on('POST', '/api/admin/upload-video', async (req) => {
+  const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  const ext = { 'video/mp4': '.mp4', 'video/webm': '.webm' }[type];
+  if (!ext) { req.resume(); throw new HttpError(415, 'Formato non supportato: usa un video MP4 (consigliato) o WebM.'); }
+  if (Number(req.headers['content-length']) > MAX_VIDEO) { req.resume(); throw new HttpError(413, `Video troppo grande (massimo ${Math.round(MAX_VIDEO / 1048576)} MB)`); }
+  let base = 'video';
+  try { base = path.parse(decodeURIComponent(String(req.headers['x-filename'] || 'video'))).name; } catch { /* nome non valido */ }
+  const name = `video-${Date.now().toString(36)}-${slugify(base)}${ext}`;
+  const tmp = path.join(UPLOAD_DIR, name + '.part');
+  const head = [];
+  let size = 0;
+  await new Promise((resolve, reject) => {
+    const out = fs.createWriteStream(tmp);
+    const fail = (e) => { out.destroy(); req.destroy(); fs.rm(tmp, { force: true }, () => reject(e)); };
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > MAX_VIDEO) return fail(new HttpError(413, `Video troppo grande (massimo ${Math.round(MAX_VIDEO / 1048576)} MB)`));
+      if (head.length < 16) head.push(...c.subarray(0, 16 - head.length));
+      if (!out.write(c)) { req.pause(); out.once('drain', () => req.resume()); }
+    });
+    req.on('end', () => out.end(resolve));
+    req.on('error', fail); out.on('error', fail);
+  });
+  const h = Buffer.from(head);
+  const ok = (ext === '.mp4' && h.subarray(4, 8).toString() === 'ftyp') || (ext === '.webm' && h.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])));
+  if (!size || !ok) { await fsp.rm(tmp, { force: true }); throw new HttpError(415, 'Il file non è un video MP4 o WebM valido'); }
+  await fsp.rename(tmp, path.join(UPLOAD_DIR, name));
+  return { url: 'uploads/' + name, size };
+});
+function tutorialFrom(b, existing = {}) {
+  const title = str(b.title, 80);
+  if (!title) throw new HttpError(422, 'Il titolo è obbligatorio');
+  const video = str(b.video, 300);
+  if (video && !/^uploads\/video-[\w.-]+\.(mp4|webm)$/.test(video)) throw new HttpError(422, 'Video non valido');
+  return { ...existing, title, label: str(b.label, 40), description: str(b.description, 600), video, poster: str(b.poster, 300), published: b.published !== false && b.published !== 'false', updatedAt: now() };
+}
+// Il file video di un tutorial eliminato o sostituito si cancella, se non è usato da altri tutorial.
+async function dropVideo(url) {
+  if (!url || !/^uploads\/video-/.test(url) || (db.tutorials || []).some((t) => t.video === url)) return;
+  await fsp.rm(path.join(UPLOAD_DIR, path.basename(url)), { force: true });
+}
+on('POST', '/api/admin/tutorials', async (req) => {
+  const t = { id: uid('tut_'), ...tutorialFrom(await readJson(req)), order: Math.max(-1, ...db.tutorials.map((x) => x.order ?? 0)) + 1, createdAt: now() };
+  db.tutorials.push(t); await save(); return t;
+});
+on('PUT', '/api/admin/tutorials/:id', async (req, p) => {
+  const i = db.tutorials.findIndex((t) => t.id === p.id); if (i < 0) throw new HttpError(404, 'Tutorial non trovato');
+  const old = db.tutorials[i].video;
+  db.tutorials[i] = tutorialFrom(await readJson(req), db.tutorials[i]);
+  await save();
+  if (old !== db.tutorials[i].video) await dropVideo(old);
+  return db.tutorials[i];
+});
+on('DELETE', '/api/admin/tutorials/:id', async (req, p) => {
+  const t = db.tutorials.find((x) => x.id === p.id); if (!t) throw new HttpError(404, 'Tutorial non trovato');
+  db.tutorials = db.tutorials.filter((x) => x.id !== p.id); await save();
+  await dropVideo(t.video);
+  return { ok: true };
+});
+on('POST', '/api/admin/tutorials-order', async (req) => {
+  const { ids } = await readJson(req);
+  (ids || []).forEach((id, i) => { const t = db.tutorials.find((x) => x.id === id); if (t) t.order = i; });
+  await save(); return { ok: true };
+});
+
 /* Impostazioni e testi */
 on('GET', '/api/admin/privacy-template', () => privacyTemplate());
 on('PUT', '/api/admin/settings', async (req) => {
@@ -1102,6 +1307,7 @@ on('PUT', '/api/admin/settings', async (req) => {
   const s = db.settings;
   if ('welcome' in b) s.welcome = str(b.welcome, 80) || 'Il gioco continua qui!';
   if ('footerText' in b) s.footerText = str(b.footerText, 200);
+  if ('credits' in b) s.credits = String(b.credits ?? '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 20).join('\n').slice(0, 1500);
   for (const k of Object.keys(HOME_SUBS)) {
     if (`homeSub_${k}` in b) s.homeSubs = { ...homeSubsOf(s), [k]: str(b[`homeSub_${k}`], 80) || HOME_SUBS[k] };
   }
@@ -1118,6 +1324,7 @@ on('PUT', '/api/admin/settings', async (req) => {
   if ('notifyEmails' in b) s.notifyEmails = str(b.notifyEmails, 500);
   if ('cardRatio' in b) { const r = Number(b.cardRatio); if (r > 0.3 && r < 3) s.cardRatio = r; }
   if ('proposalsPerDay' in b) s.proposalsPerDay = clampInt(b.proposalsPerDay, 1, 50, s.proposalsPerDay || 3);
+  if ('tutorialsPublic' in b) s.tutorialsPublic = b.tutorialsPublic === true;
   if ('rankMinVotes' in b) s.rankMinVotes = clampInt(b.rankMinVotes, 1, 100, s.rankMinVotes || 5);
   if ('privacy' in b && Array.isArray(b.privacy)) {
     s.privacy = b.privacy.map((x) => ({ title: str(x.title, 120), text: str(x.text, 5000) })).filter((x) => x.title || x.text);
@@ -1214,7 +1421,9 @@ function cleanup() {
     // Email delle proposte rifiutate: cancellata dopo 180 giorni.
     if (x.status === 'rejected' && x.email && old(x.updatedAt || x.createdAt, 180)) { x.email = ''; x.notify = { status: 'none' }; n++; }
   }
-  for (const m of db.messages) if ((m.ipKey || m.aidHash) && old(m.createdAt, RETENTION_DAYS)) { delete m.ipKey; delete m.aidHash; n++; }
+  // Messaggi: l'impronta di rete si cancella dopo RETENTION_DAYS; quella del browser resta finché esiste il messaggio,
+  // perché serve a mostrare la risposta del team nell'app a chi ha scritto.
+  for (const m of db.messages) if (m.ipKey && old(m.createdAt, RETENTION_DAYS)) { delete m.ipKey; n++; }
   const before = db.messages.length;
   db.messages = db.messages.filter((m) => !old(m.createdAt, MESSAGE_RETENTION_DAYS));
   n += before - db.messages.length;

@@ -384,6 +384,85 @@ main { flex: 1; outline: none; }
 .shell:not(.has-tabs) .sticky-action { bottom: var(--safe-b); }
 .privacy-modal h1, .privacy-modal h2, .privacy-modal p, .privacy-modal li { text-align: left; }
 .privacy-modal h2 { font-size: 18px; margin-top: 18px; }
+/* Salva e condividi una creazione prima dell'invio */
+.draft-share { margin-top: 18px; }
+/* Avviso prima dell'ascolto */
+.audio-note { display: flex; gap: 10px; align-items: flex-start; margin-top: 16px; padding: 12px 14px; border-radius: 16px; background: #fff6d6; border: 1.5px solid #f2cf5b; color: #5c4400; font-weight: 700; font-size: 15px; line-height: 1.35; }
+.audio-note .ms { color: #c58f00; flex: none; }
+.audio-note + .player { margin-top: 10px; }
+.audio-confirm { text-align: center; }
+.audio-confirm .ac-icon .ms { font-size: 48px; color: #c58f00; }
+.audio-confirm h2 { font-size: 22px; margin-top: 4px; }
+.audio-confirm p { margin-top: 10px; font-size: 16px; font-weight: 600; }
+.audio-confirm .ac-actions { display: grid; grid-template-columns: auto 1fr; gap: 10px; margin-top: 18px; }
+.audio-confirm .ac-actions .btn { white-space: nowrap; padding-left: 16px; padding-right: 16px; }
+/* Contatti: dove ricevere la risposta e messaggi già inviati */
+.reply-opts { display: grid; gap: 8px; }
+.reply-opts .reply-opt { display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 12px 14px; font-weight: 600; }
+.reply-opts .reply-opt input { margin-top: 2px; }
+.reply-opts .reply-opt:has(input:checked) { border-color: var(--green-light); background: #f6fcf2; }
+.reply-opt b { display: block; }
+.reply-opt small { display: block; font-weight: 600; color: var(--ink-muted); font-size: 13px; margin-top: 2px; }
+.reply-warn { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; background: #fff6d6; border: 1.5px solid #f2cf5b; color: #5c4400; font-weight: 700; font-size: 14px; }
+.reply-warn[hidden] { display: none; }
+.reply-warn .ms { color: #c58f00; flex: none; }
+.my-msgs { margin-top: 14px; display: grid; gap: 10px; }
+.my-msgs h2 { display: flex; align-items: center; gap: 8px; font-size: 18px; color: var(--green-dark); }
+.mm-item { background: #fff; border: 1.5px solid var(--stroke); border-radius: 18px; padding: 12px 14px; display: grid; gap: 8px; }
+.mm-meta { display: flex; align-items: center; gap: 6px; font: 800 12px/1.2 var(--font-body); color: var(--ink-muted); text-transform: uppercase; letter-spacing: .04em; }
+.mm-meta .ms { font-size: 16px; }
+.mm-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
+.mm-reply { background: var(--lime-soft); border-radius: 14px; padding: 10px 12px; display: grid; gap: 4px; }
+.mm-reply.new { box-shadow: 0 0 0 2px var(--green-light); }
+.mm-new { background: var(--green); color: #fff; border-radius: 999px; padding: 2px 8px; font-size: 11px; letter-spacing: 0; text-transform: none; }
+.mm-wait { display: flex; align-items: center; gap: 6px; color: var(--ink-muted); font-weight: 700; font-size: 14px; }
+.fc-badge { display: inline-flex !important; align-items: center; gap: 4px; margin-top: 6px; padding: 3px 10px; border-radius: 999px; background: var(--green); color: #fff !important; font: 800 12px/1.3 var(--font-body) !important; width: fit-content; }
+.fc-badge[hidden] { display: none !important; }
+.fc-badge .ms { font-size: 15px; }
+/* Come giocare: video tutorial (verticali 9:16) */
+.tut-head { display: flex; align-items: center; gap: 12px; }
+.tut-head img { width: 84px; flex: none; }
+.tut-head .page-title { justify-content: flex-start; text-align: left; }
+.tut-head .page-title::before, .tut-head .page-title::after { display: none; }
+.tut-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+.tut-card { display: flex; flex-direction: column; gap: 8px; padding: 0; border: 0; background: none; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+.tut-thumb { position: relative; display: block; aspect-ratio: 9 / 16; border-radius: 18px; overflow: hidden; background: #0d1a0b; box-shadow: var(--shadow-1); }
+.tut-thumb img, .tut-thumb video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.tut-play { position: absolute; left: 50%; top: 72%; transform: translate(-50%, -50%); width: 58px; height: 58px; border-radius: 50%; background: rgba(255,255,255,.92); color: var(--green-dark); display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+.tut-play .ms { font-size: 38px; }
+.tut-card:active .tut-thumb { transform: scale(.98); }
+.tut-card:focus-visible .tut-thumb { outline: 3px solid var(--green); outline-offset: 3px; }
+.tut-cap { display: grid; gap: 2px; }
+.tut-cap small { font: 800 11px/1 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--green); }
+.tut-cap b { font: 800 16px/1.2 var(--font-head); }
+.tut-cap span { font-size: 13px; font-weight: 600; color: var(--ink-muted); }
+/* Video a tutto schermo */
+.video-full { position: fixed; inset: 0; z-index: 200; background: #000; display: flex; align-items: center; justify-content: center; animation: fade .15s; }
+.video-full video { width: 100%; height: 100%; max-width: 100vw; max-height: 100dvh; object-fit: contain; background: #000; }
+.vf-close { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); width: 46px; height: 46px; border-radius: 50%; border: 0; background: rgba(0,0,0,.55); color: #fff; display: grid; place-items: center; cursor: pointer; z-index: 1; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.vf-close .ms { font-size: 28px; }
+.vf-close:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+/* Domanda "guardare il prossimo video?" verso la fine */
+.vf-next { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); left: calc(12px + env(safe-area-inset-left, 0px)); right: calc(70px + env(safe-area-inset-right, 0px)); z-index: 1; display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 14px; border-radius: 16px; background: rgba(0,0,0,.72); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 20px rgba(0,0,0,.35); opacity: 0; transform: translateY(-12px); transition: opacity .25s, transform .25s; }
+.vf-next.show { opacity: 1; transform: none; }
+.vf-next-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.vf-next-txt small { font-size: 12px; opacity: .8; }
+.vf-next-txt b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vf-next button { border: 0; border-radius: 999px; padding: 9px 14px; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; flex: none; }
+.vf-yes { background: var(--green, #2e7d1f); color: #fff; }
+.vf-no { background: rgba(255,255,255,.18); color: #fff; }
+@media (prefers-reduced-motion: reduce) { .vf-next { transition: none; } }
+html.video-open, html.video-open body { overflow: hidden; }
+/* Anteprima di una sezione non ancora pubblicata */
+.preview-tag { display: inline-block; vertical-align: middle; margin-left: 6px; padding: 3px 9px; border-radius: 999px; background: #fff6d6; border: 1.5px solid #f2cf5b; color: #5c4400; font: 800 11px/1.2 var(--font-body); letter-spacing: .04em; text-transform: uppercase; }
+.preview-note { margin-bottom: 14px; background: #fff6d6; border-color: #f2cf5b; color: #5c4400; }
+/* Credits */
+.credits-modal { text-align: center; padding-bottom: calc(32px + var(--safe-b)); }
+.credits-logo { width: 150px; margin: 0 auto; filter: drop-shadow(0 3px 4px rgba(0,0,0,.2)); }
+.credits-modal h2 { font-size: 26px; margin-top: 8px; color: var(--green-dark); }
+.credits-list { display: grid; gap: 14px; margin: 18px 0 4px; }
+.credits-list dt { font: 800 12px/1.2 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); }
+.credits-list dd { margin: 3px 0 0; font: 800 19px/1.25 var(--font-head); color: var(--ink); }
 
 .form { display: grid; gap: 16px; }
 .field label, .field legend { display: block; font: 800 15px/1.2 var(--font-body); margin-bottom: 6px; padding: 0; }

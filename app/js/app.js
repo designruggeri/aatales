@@ -14,6 +14,7 @@
       window.MOVAT_FAQ = d.faq;
       window.MOVAT_FAQ_CATEGORIES = d.faqCategories;
       window.MOVAT_USER_CARDS = d.userCards || [];
+      window.MOVAT_TUTORIALS = d.tutorials || [];
       API = true;
     }
   } catch { /* nessun server: modalità dimostrativa */ }
@@ -57,6 +58,8 @@
     set(k, v) { try { localStorage.setItem('movat:' + k, JSON.stringify(v)); } catch { /* storage non disponibile */ } },
     del(k) { try { localStorage.removeItem('movat:' + k); } catch { /* */ } },
   };
+  // Carte citate da una FAQ (più carte; i dati dimostrativi usano ancora il campo singolo cardId).
+  const faqCards = (f) => (Array.isArray(f.cardIds) ? f.cardIds : f.cardId ? [f.cardId] : []);
   function highlight(text, q) {
     const t = esc(text); if (!q) return t;
     const i = norm(text).indexOf(norm(q));
@@ -131,6 +134,7 @@
   }
 
   function route() {
+    videoOverlay?.close(true); // cambio pagina: il video si chiude senza toccare la cronologia
     const { parts, query } = parseHash();
     const [sec, sub] = parts;
     closeModal();
@@ -145,6 +149,7 @@
       case 'faq': out = viewFaq(query); break;
       case 'contatti': out = viewContact(); break;
       case 'privacy': out = viewPrivacy(); break;
+      case 'come-giocare': out = tutorialsOn() ? viewTutorials() : viewNotFound(); break;
       default: out = viewNotFound();
     }
     if (!out) return; // la vista ha già reindirizzato
@@ -243,6 +248,8 @@
     }));
   }
 
+  const tutorialsOn = () => !!(CONFIG.tutorials && CONFIG.tutorials.visible);
+  const tutorialsPreview = () => !!(CONFIG.tutorials && CONFIG.tutorials.preview);
   /* ---------------- HOME ---------------- */
   function viewHome() {
     const subs = CONFIG.homeSubs || {};
@@ -250,6 +257,8 @@
       ['ascolta', 'Guarda', subs.ascolta || 'Le carte e ascolta il dialetto', 'icona-guarda.png'],
       ['scopri', 'Scopri', subs.scopri || 'Le modalità e carte create dagli utenti', 'icona-scopri.png'],
       ['crea', 'Crea', subs.crea || 'Le tue modalità di gioco', 'icona-crea.png'],
+      // Visibile a tutti solo quando è pubblicata dal CMS; prima solo in anteprima per chi è collegato al CMS.
+      ...(tutorialsOn() ? [['come-giocare', 'Come giocare', subs.tutorial || 'I video tutorial per imparare a giocare', 'icona-come-giocare.png']] : []),
       ['faq', 'FAQ', subs.faq || 'Le risposte alle domande sul gioco', 'icona-faq.png'],
     ];
     return {
@@ -264,7 +273,7 @@
         ${links.map(([k, t, s, img]) => `
           <a class="home-link" href="#/${k}">
             <img src="assets/img/${img}" alt="">
-            <span class="txt"><strong>${t}</strong><span class="sub">${esc(s)}</span></span>
+            <span class="txt"><strong>${t}${k === 'come-giocare' && tutorialsPreview() ? ' <span class="preview-tag">Anteprima</span>' : ''}</strong><span class="sub">${esc(s)}</span></span>
             <span class="go">${icon('chevron_right')}</span>
           </a>`).join('')}
       </nav>
@@ -272,7 +281,7 @@
         ${CONFIG.busaLogo ? `<img class="busa-logo" src="${esc(CONFIG.busaLogo)}" alt="Busa Trasporti e Logistica">`
           : `<div class="busa">busa<small>TRASPORTI E LOGISTICA</small></div>`}
         <p style="margin-top:10px">${esc(CONFIG.footerText ?? 'MÖVAT! è un gioco di Busa Trasporti e Logistica')}</p>
-        <p style="margin-top:6px"><a href="${CONFIG.privacyUrl}">Informativa privacy</a></p>
+        <p style="margin-top:6px"><a href="${CONFIG.privacyUrl}">Informativa privacy</a>${creditLines().length ? ` · <a href="#" data-credits>Credits</a>` : ''}</p>
       </footer>`,
     };
   }
@@ -348,7 +357,10 @@
         $clear.addEventListener('click', () => { $q.value = ''; $q.dispatchEvent(new Event('input')); $q.focus(); });
         $view.addEventListener('click', (e) => {
           const b = e.target.closest('[data-play]'); if (!b) return;
-          player.toggle(CARD[b.dataset.play]);
+          const c = CARD[b.dataset.play];
+          // Carte con avviso (es. parole non adatte ai bambini): prima di ascoltare dalla lista si chiede conferma.
+          if (c.audioNote && !player.isPlaying(c.id) && !audioOk.has(c.id)) return confirmAudio(c, () => { audioOk.add(c.id); player.toggle(c); });
+          player.toggle(c);
         });
         bindPlayer(syncPlayButtons);
       },
@@ -361,7 +373,7 @@
     if (!card) return viewNotFound();
     const i = CARDS.indexOf(card);
     const prev = CARDS[i - 1], next = CARDS[i + 1];
-    const cardFaq = FAQ.filter((f) => f.cardId === card.id);
+    const cardFaq = FAQ.filter((f) => faqCards(f).includes(card.id));
     // Modalità pubblicate (dei giocatori e del team Busa) che usano questa carta, prima le più votate.
     const usedIn = MODES.filter((m) => m.cards[card.id]).sort(byRating);
     const back = buildHash('ascolta', { q: query.q });
@@ -390,6 +402,7 @@
             <h2 id="ct-title">${icon('style')}Testo della carta</h2>
             ${String(card.text).split(/\n\s*\n|\n/).filter(Boolean).map((t) => `<p>${esc(t)}</p>`).join('')}
           </section>` : ''}
+          ${card.audio && card.audioNote ? `<div class="audio-note" role="note">${icon('warning', 'fill')}<span>${esc(card.audioNote)}</span></div>` : ''}
           ${card.audio ? `
           <div class="player" id="player">
             <div class="row">
@@ -871,6 +884,10 @@
     });
   }
   async function downloadModePdf(m, url) {
+    downloadBlob(await buildModePdf(m, url), `movat-${m.id}.pdf`);
+  }
+  // draft: modalità non ancora approvata (dalla pagina di creazione): niente voti, avviso nel PDF.
+  async function buildModePdf(m, url, { draft = false } = {}) {
     if (!window.jspdf) await loadScript('assets/vendor/jspdf.umd.min.js');
     const { jsPDF } = window.jspdf;
     const W = 150, H = 190, M = 12, FOOT = 12;
@@ -881,7 +898,7 @@
 
     const footer = () => {
       doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...MUTED);
-      doc.text('MÖVAT! · Busa Trasporti e Logistica', M, H - 6);
+      doc.text(draft ? 'MÖVAT! · Modalità non ancora approvata dal team Busa' : 'MÖVAT! · Busa Trasporti e Logistica', M, H - 6);
       doc.text(doc.splitTextToSize(url, 80)[0], W - M, H - 6, { align: 'right' });
     };
     const ensure = (h) => { if (y + h > H - FOOT) { footer(); doc.addPage([W, H], 'portrait'); y = M; } };
@@ -903,7 +920,7 @@
     doc.setFillColor(...GREEN); doc.rect(0, 0, W, 24, 'F');
     try { const logo = await imageData('assets/img/logo-movat.png'); doc.addImage(logo.data, 'PNG', M, 4.5, 15 * logo.w / logo.h, 15); } catch { /* logo facoltativo */ }
     doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(255, 255, 255);
-    doc.text('MODALITÀ DEI GIOCATORI', W - M, 14, { align: 'right' });
+    doc.text(draft ? 'MODALITÀ IN PROVA' : 'MODALITÀ DEI GIOCATORI', W - M, 14, { align: 'right' });
     y = 32;
 
     // Copertina (se presente) e titolo
@@ -930,12 +947,15 @@
     };
     fact(0, 'GIOCATORI', m.players || '—');  // es. "2", "2–5", "5+"
     fact(1, 'CARTE BUSA', String(modeTotal(m)));
-    fact(2, 'VALUTAZIONE', '');
+    fact(2, draft ? 'STATO' : 'VALUTAZIONE', draft ? 'In prova' : '');
     const sx = M + colW * 2 + 4;
+    if (draft) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...MUTED); doc.text('Non ancora pubblicata', sx, y + 17); }
+    else {
     const full = Math.round(r.avg);
     for (let i = 0; i < 5; i++) star(sx + 2.2 + i * 5, y + 11.2, 2.2, i < full && r.count ? YELLOW : [205, 214, 200]);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...MUTED);
     doc.text(r.count ? `${fmtNum(r.avg)} su 5 · ${r.count} ${r.count === 1 ? 'voto' : 'voti'}` : 'Ancora nessun voto', sx, y + 17);
+    }
     y += boxH + 7;
 
     heading('Descrizione'); para(m.description);
@@ -959,13 +979,110 @@
     y += 11;
     para('Più le carte del mazzo di base, che si usano come sempre.', 8.5);
     footer();
-    // Scaricamento gestito direttamente: funziona anche su Android e iPhone.
-    const blob = doc.output('blob');
-    const href = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = href; a.download = `movat-${m.id}.pdf`; a.rel = 'noopener';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(href), 60000);
+    return doc.output('blob');
+  }
+
+  /* ---------------- Salva e condividi prima dell'invio ----------------
+     Tutto avviene sul dispositivo: niente viene inviato al server e l'email non compare mai. */
+  const canShareFiles = () => !!(navigator.canShare && window.File && navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] }));
+  const slug = (t) => norm(t).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'bozza';
+  const appUrl = () => location.href.split('#')[0];
+  async function busy(btn, label, fn) {
+    const old = btn.innerHTML; btn.disabled = true; btn.innerHTML = icon('progress_activity', 'spin') + label;
+    try { await fn(); } catch (e) { if (e?.name !== 'AbortError') { console.error(e); toast('Non è stato possibile completare l’operazione. Riprova.'); } }
+    finally { btn.disabled = false; btn.innerHTML = old; }
+  }
+  // Carta Busa in preparazione: immagine PNG/JPG o condivisione diretta.
+  function draftCardShareHtml(id = 'draft-share') {
+    return `<section class="share-box draft-share" id="${id}" aria-labelledby="${id}-t">
+      <h2 id="${id}-t">${icon('share')}Salvala o condividila con gli amici</h2>
+      <div class="share-actions">
+        ${canShareFiles() ? `<button type="button" class="btn secondary small" data-ds="share">${icon('ios_share')}Condividi immagine</button>` : ''}
+        <button type="button" class="btn secondary small" data-ds="image/png">${icon('image')}Scarica PNG</button>
+        <button type="button" class="btn secondary small" data-ds="image/jpeg">${icon('photo')}Scarica JPG</button>
+      </div>
+      <p class="hint">Non serve inviarla al team Busa: la carta resta anche salvata su questo dispositivo. Se vuoi vederla pubblicata in Scopri, prosegui e inviala.</p>
+    </section>`;
+  }
+  function bindDraftCardShare(getData, id = 'draft-share') {
+    const box = document.getElementById(id); if (!box) return;
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-ds]'); if (!b) return;
+      const d = getData();
+      if (!d.title.trim()) { toast('Scrivi almeno il titolo della carta'); document.getElementById('f-title')?.focus(); return; }
+      const name = (ext) => `movat-carta-${slug(d.title)}.${ext}`;
+      const data = { title: d.title, dialect: d.dialect, translation: d.translation, text: d.text };
+      if (b.dataset.ds === 'share') {
+        busy(b, 'Preparo…', async () => {
+          const blob = await window.MovatCardRender.toBlob(data, cardCfg({ width: 1080 }), 'image/png');
+          await navigator.share({ files: [new File([blob], name('png'), { type: 'image/png' })], title: `MÖVAT! — ${d.title}`, text: `Guarda la carta MÖVAT! che ho inventato: “${d.title}”` });
+        });
+      } else {
+        const type = b.dataset.ds;
+        busy(b, 'Preparo…', async () => {
+          downloadBlob(await window.MovatCardRender.toBlob(data, cardCfg({ width: 1080 }), type, 0.92), name(type === 'image/png' ? 'png' : 'jpg'));
+          toast('Immagine scaricata');
+        });
+      }
+    });
+  }
+  // Modalità in preparazione: PDF, condivisione (PDF o testo) e testo da copiare.
+  function draftModeOf(d) {
+    return { id: 'bozza-' + slug(d.name), title: d.name.trim(), author: d.nickname.trim() || 'un giocatore', players: d.players, description: d.description.trim(), rules: d.rules.trim(), cards: d.cards, cover: d.cover || null, ratingSum: 0, ratingCount: 0 };
+  }
+  function draftModeText(m) {
+    const cards = modeCardList(m).map(({ card, qty }) => `• #${pad2(card.number)} ${card.name} ×${qty}`).join('\n');
+    return [`MÖVAT! — ${m.title}`, `di ${m.author}`, m.players ? `Giocatori: ${playersLabel(m.players)}` : '', '', m.description, m.rules ? `\nRegole aggiuntive: ${m.rules}` : '',
+      '', `Carte Busa (${modeTotal(m)}):`, cards, '', 'Più le carte del mazzo di base.', `Creata con l’app MÖVAT!: ${appUrl()}`].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
+  }
+  function draftModeShareHtml() {
+    return `<section class="share-box draft-share" id="draft-share" aria-labelledby="draft-share-t">
+      <h2 id="draft-share-t">${icon('share')}Salvala o condividila con gli amici</h2>
+      <div class="share-actions">
+        ${navigator.share ? `<button type="button" class="btn secondary small" data-ds="share">${icon('ios_share')}Condividi…</button>` : ''}
+        <button type="button" class="btn secondary small" data-ds="pdf">${icon('picture_as_pdf')}Scarica PDF</button>
+        <button type="button" class="btn secondary small" data-ds="copy">${icon('content_copy')}Copia testo</button>
+      </div>
+      <p class="hint">Per giocarla subito con gli amici non serve inviarla: il PDF (15 × 19 cm) ha tutte le regole e le carte. La modalità resta anche salvata su questo dispositivo.</p>
+    </section>`;
+  }
+  function bindDraftModeShare(getDraft) {
+    const box = document.getElementById('draft-share'); if (!box) return;
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-ds]'); if (!b) return;
+      const m = draftModeOf(getDraft());
+      const pdf = () => buildModePdf(m, appUrl(), { draft: true });
+      if (b.dataset.ds === 'pdf') busy(b, 'Preparo il PDF…', async () => { downloadBlob(await pdf(), `movat-${slug(m.title)}.pdf`); toast('PDF scaricato'); });
+      else if (b.dataset.ds === 'copy') busy(b, 'Copio…', async () => toast((await copyText(draftModeText(m))) ? 'Testo copiato! Incollalo in chat o dove vuoi.' : 'Non è stato possibile copiare il testo'));
+      else busy(b, 'Preparo…', async () => {
+        const file = new File([await pdf()], `movat-${slug(m.title)}.pdf`, { type: 'application/pdf' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: `MÖVAT! — ${m.title}`, text: `Proviamo la modalità MÖVAT! “${m.title}”?` });
+        else await navigator.share({ title: `MÖVAT! — ${m.title}`, text: draftModeText(m) });
+      });
+    });
+  }
+
+  /* ---------------- Avviso prima dell'ascolto ---------------- */
+  const audioOk = new Set(); // carte già confermate in questa visita
+  function confirmAudio(card, onOk) {
+    const root = document.getElementById('modal-root');
+    const opener = document.activeElement;
+    root.innerHTML = `<div class="modal-backdrop" data-close>
+      <div class="modal audio-confirm" role="alertdialog" aria-modal="true" aria-labelledby="ac-title" aria-describedby="ac-text">
+        <div class="grab"></div>
+        <div class="ac-icon">${icon('warning', 'fill')}</div>
+        <h2 id="ac-title">Prima di ascoltare “${esc(card.name)}”</h2>
+        <p id="ac-text">${esc(card.audioNote)}</p>
+        <div class="ac-actions">
+          <button class="btn secondary" data-close>Annulla</button>
+          <button class="btn" id="ac-ok">${icon('play_arrow')}Ascolta comunque</button>
+        </div>
+      </div></div>`;
+    const bd = root.firstElementChild;
+    bd.addEventListener('click', (e) => { if (e.target === bd || e.target.closest('button[data-close]')) closeModal(opener); });
+    document.addEventListener('keydown', escClose);
+    root.querySelector('#ac-ok').addEventListener('click', () => { closeModal(opener); onOk(); });
+    root.querySelector('button[data-close]').focus();
   }
 
   /* ---------------- Modal carta ---------------- */
@@ -1432,6 +1549,7 @@
           </ul>
           <p class="muted" style="font-size:13px;font-weight:600;margin-top:8px">Più le carte del mazzo di base, incluse automaticamente.</p>
         </section>
+        ${draftModeShareHtml()}
         <div class="notice">${icon('lock')}<span>La proposta resta privata finché il team Busa non la controlla. ${d.email ? 'La tua email <b>non sarà mai pubblicata</b> e la useremo solo per la proposta.' : ''}</span></div>
         <label class="check" id="consent-wrap">
           <input type="checkbox" id="consent" ${d.consent ? 'checked' : ''} aria-describedby="consent-err">
@@ -1454,6 +1572,7 @@
       section: 'crea', back: '#/crea/dettagli', noTabs: true, title: 'Crea: riepilogo', html,
       mount() {
         loadTurnstile().catch(() => {});
+        bindDraftModeShare(() => draft.get());
         const $c = document.getElementById('consent'), $send = document.getElementById('send'), $state = document.getElementById('send-state');
         $c.addEventListener('change', () => {
           draft.update({ consent: $c.checked });
@@ -1618,7 +1737,7 @@
   function viewUserCard(id) {
     const c = UCARD[id];
     if (!c) return viewNotFound();
-    const canShareFiles = !!(navigator.canShare && window.File && navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] }));
+    const canShareImg = canShareFiles();
     const html = `
       <div class="page">
         <div class="ucard-detail"><canvas id="uc-canvas" role="img" aria-label="Carta “${esc(c.title)}”"></canvas></div>
@@ -1636,7 +1755,7 @@
         <section class="share-box" aria-labelledby="share-title">
           <h2 id="share-title">${icon('share')}Condividi la carta</h2>
           <div class="share-actions">
-            ${canShareFiles ? `<button class="btn secondary small" id="share-img">${icon('ios_share')}Condividi immagine</button>` : ''}
+            ${canShareImg ? `<button class="btn secondary small" id="share-img">${icon('ios_share')}Condividi immagine</button>` : ''}
             <button class="btn secondary small" data-dl="image/png">${icon('image')}Scarica PNG</button>
             <button class="btn secondary small" data-dl="image/jpeg">${icon('photo')}Scarica JPG</button>
             <button class="btn secondary small" id="copy-link">${icon('link')}Copia link</button>
@@ -1750,6 +1869,7 @@
             ${cfield(d, errs, 'translation', 'Traduzione in italiano', `<textarea id="f-translation" name="translation" maxlength="${L.translation}" rows="2" placeholder="Compare nel fumetto, sotto la frase">${esc(d.translation)}</textarea>`, { opt: ' (facoltativa)', count: L.translation })}
             ${cfield(d, errs, 'text', 'Testo della carta', `<textarea id="f-text" name="text" maxlength="${L.text}" rows="4" placeholder="Cosa succede quando qualcuno gioca questa carta?">${esc(d.text)}</textarea>`, { req: true, count: L.text })}
           </form>
+          ${draftCardShareHtml()}
         </div>
         <div class="sticky-action"><div class="tot" style="font-weight:700">La carta si aggiorna mentre scrivi</div>
           <button class="btn" id="next">Continua${icon('arrow_forward')}</button></div>
@@ -1761,6 +1881,7 @@
         let pending = false;
         const draw = () => { if (pending) return; pending = true; requestAnimationFrame(async () => { pending = false; await window.MovatCardRender.render(canvas, cardDraft.get(), cardCfg({ width: 600, placeholders: true })); }); };
         draw();
+        bindDraftCardShare(() => cardDraft.get());
         const $f = document.getElementById('form');
         $f.addEventListener('input', (e) => {
           const t = e.target; if (!t.name) return;
@@ -1850,6 +1971,7 @@
             ${d.note ? `<div><dt>Note per il team Busa</dt><dd>${esc(d.note)}</dd></div>` : ''}
           </dl>
         </section>
+        ${draftCardShareHtml()}
         <label class="check" id="consent-wrap">
           <input type="checkbox" id="consent" ${d.consent ? 'checked' : ''}>
           <span>Acconsento alla pubblicazione della carta con il nickname <b>“${esc(d.nickname)}”</b>, dopo il controllo del team Busa. Ho letto l’<a href="${CONFIG.privacyUrl}" data-privacy-modal>informativa privacy</a>.</span>
@@ -1871,6 +1993,7 @@
       mount() {
         window.MovatCardRender.render(document.getElementById('rv-canvas'), d, cardCfg({ width: 600 }));
         loadTurnstile().catch(() => {});
+        bindDraftCardShare(() => cardDraft.get());
         const $c = document.getElementById('consent'), $send = document.getElementById('send'), $state = document.getElementById('send-state');
         $c.addEventListener('change', () => { cardDraft.update({ consent: $c.checked }); if ($c.checked) { document.getElementById('consent-wrap').classList.remove('invalid'); document.getElementById('consent-err').hidden = true; } });
         $send.onclick = async () => {
@@ -1919,19 +2042,48 @@
 
   /* ---------------- Contatti ---------------- */
   // Bozza salvata sul dispositivo: se l'invio non riesce i dati restano.
-  const EMPTY_CONTACT = { topic: 'domanda', message: '', wantsReply: false, email: '', idem: '' };
+  // replyVia: dove ricevere la risposta: 'app' (su questo telefono), 'email' oppure 'none'.
+  const EMPTY_CONTACT = { topic: 'domanda', message: '', replyVia: 'app', email: '', idem: '' };
   const contactDraft = {
-    get() { return { ...EMPTY_CONTACT, ...store.get('draftContact', {}) }; },
+    get() { const d = { ...EMPTY_CONTACT, ...store.get('draftContact', {}) }; if (d.wantsReply === true && !store.get('draftContact', {}).replyVia) d.replyVia = 'email'; return d; },
     update(p) { const d = { ...this.get(), ...p }; store.set('draftContact', d); return d; },
     clear() { store.del('draftContact'); },
   };
   const TOPICS = [['domanda', 'Domanda sul gioco'], ['segnalazione', 'Segnalazione'], ['altro', 'Altro']];
+  const REPLY_OPTS = [
+    ['app', 'Qui nell’app', 'La trovi in questa pagina, aprendo l’app da questo telefono. Non serve l’email.'],
+    ['email', 'Via email', 'Ti scriviamo all’indirizzo che indichi (e la trovi anche qui).'],
+    ['none', 'Non mi serve una risposta', 'Per una semplice segnalazione.'],
+  ];
   function validateContact(d) {
     const e = {};
     if (d.message.trim().length < 10) e.message = d.message.trim() ? 'Scrivi qualche parola in più (almeno 10 caratteri).' : 'Scrivi il tuo messaggio.';
-    if (d.wantsReply && !d.email.trim()) e.email = 'Per risponderti ci serve un indirizzo email.';
+    if (d.replyVia === 'email' && !d.email.trim()) e.email = 'Per risponderti via email ci serve il tuo indirizzo.';
     else if (d.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email.trim())) e.email = 'Questo indirizzo email non sembra corretto.';
     return e;
+  }
+  // Messaggi inviati da questo browser e risposte del team (letti dal server tramite il cookie anonimo).
+  async function myMessages() {
+    if (!API) return [];
+    try { const r = await fetch('api/my-messages', { cache: 'no-store', credentials: 'same-origin' }); return r.ok ? (await r.json()).messages || [] : []; } catch { return []; }
+  }
+  const seenReplies = () => new Set(store.get('seenReplies', []));
+  const unseenReplies = (msgs) => { const seen = seenReplies(); return msgs.flatMap((m) => m.replies).filter((r) => !seen.has(r.id)); };
+  function myMessagesHtml(msgs) {
+    if (!msgs.length) return '';
+    const seen = seenReplies();
+    const fmt = (iso) => new Date(iso).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
+    return `<section class="my-msgs" aria-labelledby="mm-title">
+      <h2 id="mm-title">${icon('forum')}I tuoi messaggi</h2>
+      ${msgs.map((m) => `<article class="mm-item">
+        <p class="mm-meta">${esc(TOPICS.find(([k]) => k === m.topic)?.[1] || 'Messaggio')} · ${fmt(m.createdAt)}</p>
+        <p class="mm-text">${esc(m.message)}</p>
+        ${m.replies.length ? m.replies.map((r) => `<div class="mm-reply ${seen.has(r.id) ? '' : 'new'}">
+            <p class="mm-meta">${icon('support_agent')}Team Busa · ${fmt(r.at)}${seen.has(r.id) ? '' : ' <span class="mm-new">Nuova</span>'}</p>
+            <p class="mm-text">${esc(r.text)}</p></div>`).join('')
+          : `<p class="mm-wait">${icon('schedule')}${m.replyVia === 'none' ? 'Nessuna risposta richiesta.' : 'Il team Busa non ha ancora risposto.'}</p>`}
+      </article>`).join('')}
+    </section>`;
   }
   function viewContact() {
     const c = { email: 'a.ruggeri@busatrasportisrl.it', subject: 'Ho una domanda riguardo a Movat', ...(CONFIG.contact || {}) };
@@ -1940,6 +2092,7 @@
       <div class="page">
         <h1 class="page-title">Scrivici</h1>
         <p class="page-sub">Dubbi sul gioco o qualcosa che non va? Il messaggio arriva solo al team Busa.</p>
+        <div id="my-msgs"></div>
         <div id="contact-body">
         <form class="form" id="form" novalidate style="margin-top:12px">
           <fieldset class="field">
@@ -1954,9 +2107,13 @@
             <div class="count"><span data-count="message">${d.message.length}</span>/2000</div>
             <p class="error" id="e-message" hidden>${icon('error', 'fill')}<span></span></p>
           </div>
-          <label class="check"><input type="checkbox" id="f-reply" ${d.wantsReply ? 'checked' : ''}><span>Voglio una risposta</span></label>
-          <div class="field" data-field="email" id="email-field" ${d.wantsReply || d.email ? '' : 'hidden'}>
-            <label for="f-email">Email <span class="private-badge">${icon('lock')}Privata</span> <span class="opt" id="email-opt">${d.wantsReply ? '' : ' (facoltativa)'}</span></label>
+          <fieldset class="field reply-opts">
+            <legend>Come vuoi ricevere la risposta?</legend>
+            ${REPLY_OPTS.map(([k, l, h]) => `<label class="check reply-opt"><input type="radio" name="replyVia" value="${k}" ${d.replyVia === k ? 'checked' : ''}><span><b>${l}</b><small>${h}</small></span></label>`).join('')}
+            <p class="reply-warn" id="reply-warn" ${d.replyVia === 'none' ? '' : 'hidden'}>${icon('info', 'fill')}<span>Senza risposta il team Busa leggerà il tuo messaggio, ma non potrà risponderti. Se hai una domanda, scegli “Qui nell’app” o “Via email”.</span></p>
+          </fieldset>
+          <div class="field" data-field="email" id="email-field" ${d.replyVia === 'email' ? '' : 'hidden'}>
+            <label for="f-email">Email <span class="private-badge">${icon('lock')}Privata</span></label>
             <input id="f-email" name="email" type="email" value="${esc(d.email)}" placeholder="nome@esempio.it" autocomplete="email" inputmode="email" aria-describedby="e-email">
             <p class="hint">La usiamo solo per risponderti. Non riceverai altre email.</p>
             <p class="error" id="e-email" hidden>${icon('error', 'fill')}<span></span></p>
@@ -1968,12 +2125,21 @@
         <p class="muted" style="font-size:13px;font-weight:600;margin-top:14px;text-align:center">Preferisci la tua app di posta? Scrivi a <a href="mailto:${esc(encodeURIComponent(c.email).replace(/%40/g, '@'))}?subject=${esc(encodeURIComponent(c.subject))}">${esc(c.email)}</a></p>
         </div>
       </div>`;
+    // Mostra i messaggi già inviati con le risposte e segna come lette quelle visualizzate.
+    const loadMine = async () => {
+      const msgs = await myMessages();
+      const box = document.getElementById('my-msgs'); if (!box) return;
+      box.innerHTML = myMessagesHtml(msgs);
+      const ids = msgs.flatMap((m) => m.replies.map((r) => r.id));
+      if (ids.length) store.set('seenReplies', [...new Set([...store.get('seenReplies', []), ...ids])].slice(-200));
+    };
     return {
       section: 'faq', back: '#/faq', title: 'Contatti', html,
       mount() {
         if (API) loadTurnstile().catch(() => {});
+        loadMine();
         const $f = document.getElementById('form'), $send = document.getElementById('send'), $state = document.getElementById('send-state');
-        const $reply = document.getElementById('f-reply'), $ef = document.getElementById('email-field');
+        const $ef = document.getElementById('email-field');
         const showErr = (k, msg) => {
           const el = document.getElementById('e-' + k); if (!el) return;
           el.hidden = !msg; el.querySelector('span:not(.ms)').textContent = msg || '';
@@ -1981,22 +2147,24 @@
           const inp = el.closest('.field').querySelector('input,textarea'); if (msg) inp.setAttribute('aria-invalid', 'true'); else inp.removeAttribute('aria-invalid');
         };
         $f.addEventListener('input', (e) => {
-          const t = e.target; if (!t.name) return;
+          const t = e.target; if (!t.name || t.type === 'radio') return;
           contactDraft.update({ [t.name]: t.value });
           const n = $view.querySelector(`[data-count="${t.name}"]`); if (n) n.textContent = t.value.length;
           if (!validateContact(contactDraft.get())[t.name]) showErr(t.name, '');
+        });
+        $f.addEventListener('change', (e) => {
+          if (e.target.name !== 'replyVia') return;
+          const v = e.target.value;
+          contactDraft.update({ replyVia: v });
+          $ef.hidden = v !== 'email';
+          document.getElementById('reply-warn').hidden = v !== 'none';
+          if (v !== 'email') showErr('email', '');
         });
         $f.addEventListener('submit', (e) => e.preventDefault());
         $view.querySelectorAll('[data-topic]').forEach((b) => b.addEventListener('click', () => {
           contactDraft.update({ topic: b.dataset.topic });
           $view.querySelectorAll('[data-topic]').forEach((x) => { x.setAttribute('aria-pressed', x === b); x.setAttribute('aria-checked', x === b); });
         }));
-        $reply.addEventListener('change', () => {
-          contactDraft.update({ wantsReply: $reply.checked });
-          $ef.hidden = !$reply.checked && !contactDraft.get().email;
-          document.getElementById('email-opt').textContent = $reply.checked ? '' : ' (facoltativa)';
-          if (!$reply.checked) showErr('email', '');
-        });
         $send.onclick = async () => {
           const cur0 = contactDraft.get();
           const errs = validateContact(cur0);
@@ -2006,13 +2174,14 @@
           $send.disabled = true; $send.innerHTML = icon('progress_activity', 'spin') + 'Invio in corso…'; $state.innerHTML = '';
           try {
             let out = { message: 'Grazie! Il team Busa lo leggerà presto.' };
-            if (API) out = await protectedPost('api/contact', { topic: cur.topic, message: cur.message.trim(), wantsReply: cur.wantsReply, email: cur.email.trim() || null }, 'contact', { idem: cur.idem });
+            if (API) out = await protectedPost('api/contact', { topic: cur.topic, message: cur.message.trim(), replyVia: cur.replyVia, email: cur.replyVia === 'email' ? cur.email.trim() : null }, 'contact', { idem: cur.idem });
             else await new Promise((r) => setTimeout(r, 800));
             contactDraft.clear();
             document.getElementById('contact-body').innerHTML = `<div class="confirm" style="padding-top:12px">
               <div class="burst"><img src="assets/img/camioncino.png" alt=""></div>
               <h1>Messaggio inviato!</h1><p>${esc(out.message)}</p>
               <div style="display:grid;gap:12px;margin-top:16px"><a class="btn block" href="#/faq">${icon('help')}Torna alle FAQ</a></div></div>`;
+            loadMine();
           } catch (e) {
             $send.disabled = false; $send.innerHTML = icon('refresh') + 'Riprova';
             if (e.details) Object.entries(e.details).forEach(([k, v]) => showErr(k, v));
@@ -2047,14 +2216,14 @@
         ${(() => {
           const c = { text: 'Non trovi la risposta? Contattaci!', email: 'a.ruggeri@busatrasportisrl.it', subject: 'Ho una domanda riguardo a Movat', ...(CONFIG.contact || {}) };
           return `<a class="faq-contact" href="${API ? '#/contatti' : `mailto:${encodeURIComponent(c.email).replace(/%40/g, '@')}?subject=${encodeURIComponent(c.subject)}`}">
-            <span class="fc-ic">${icon('mail', 'fill')}</span><span class="fc-txt"><b>${esc(c.text)}</b><span>Scrivici un messaggio, ti rispondiamo noi.</span></span>${icon('chevron_right')}</a>`;
+            <span class="fc-ic">${icon('mail', 'fill')}</span><span class="fc-txt"><b>${esc(c.text)}</b><span>Scrivici un messaggio, ti rispondiamo noi.</span><span class="fc-badge" id="fc-badge" hidden>${icon('mark_chat_unread', 'fill')}Hai una nuova risposta</span></span>${icon('chevron_right')}</a>`;
         })()}
       </div>`;
     function draw() {
       const n = norm(state.q);
       // Le FAQ marcate "solo sulla carta" compaiono nel dettaglio della carta, non qui.
       const list = FAQ.filter((f) => f.showInList !== false && (!state.cat || f.category === state.cat) && (!n ||
-        norm(f.q).includes(n) || f.a.some((p) => norm(p).includes(n)) || (f.cardId && norm(CARD[f.cardId]?.name).includes(n))));
+        norm(f.q).includes(n) || f.a.some((p) => norm(p).includes(n)) || faqCards(f).some((id) => norm(CARD[id]?.name).includes(n))));
       const $r = document.getElementById('results');
       if (!list.length) {
         $r.innerHTML = `<div class="empty">${icon('help')}<h3>Nessuna risposta trovata</h3>
@@ -2065,13 +2234,13 @@
       }
       $r.innerHTML = list.map((f) => {
         const open = state.open === f.id;
-        const card = f.cardId && CARD[f.cardId];
+        const cards = faqCards(f).map((id) => CARD[id]).filter(Boolean).sort((a, b) => a.number - b.number);
         return `<div class="faq-item ${open ? 'open' : ''}">
           <button class="faq-q" aria-expanded="${open}" aria-controls="a-${f.id}" data-faq="${f.id}">${highlight(f.q, state.q)}<span class="chev">${icon('expand_more')}</span></button>
           <div class="faq-a" id="a-${f.id}" ${open ? '' : 'hidden'}>
             <span class="cat">${esc(f.category)}</span>
             ${f.a.map((p) => `<p>${highlight(p, state.q)}</p>`).join('')}
-            ${card ? `<a class="faq-card-link" href="#/ascolta/${card.id}">${cardArt(card, { label: false })}<span><small>Carta citata · #${pad2(card.number)}</small><b>${esc(card.name)}</b></span>${icon('chevron_right')}</a>` : ''}
+            ${cards.map((card) => `<a class="faq-card-link" href="#/ascolta/${card.id}">${cardArt(card, { label: false })}<span><small>${cards.length > 1 ? 'Carte citate' : 'Carta citata'} · #${pad2(card.number)}</small><b>${esc(card.name)}</b></span>${icon('chevron_right')}</a>`).join('')}
           </div>
         </div>`;
       }).join('');
@@ -2080,6 +2249,8 @@
       section: 'faq', title: 'Dubbi e risposte', html,
       mount() {
         draw();
+        // Nuove risposte del team ai messaggi inviati da questo telefono: avviso sul box Contattaci.
+        myMessages().then((msgs) => { const b = document.getElementById('fc-badge'); if (b && unseenReplies(msgs).length) b.hidden = false; });
         if (state.open) document.getElementById('a-' + state.open)?.closest('.faq-item')?.scrollIntoView({ block: 'center' });
         const $q = document.getElementById('q'), $clear = $view.querySelector('.clear');
         $q.addEventListener('input', () => { state.q = $q.value; $clear.hidden = !state.q; setQuery(state); draw(); });
@@ -2112,6 +2283,32 @@
     { title: 'Come li usiamo', text: 'Il nickname viene pubblicato insieme alla modalità dopo il controllo del team Busa. L’email serve solo per eventuali aggiornamenti e non viene mai pubblicata.' },
     { title: 'Voti', text: 'I voti sono anonimi e il tuo voto viene ricordato solo su questo dispositivo.' },
   ]).map((x) => `${x.title ? `<h2>${esc(x.title)}</h2>` : ''}${String(x.text || '').split(/\n\s*\n/).map(privacyBlock).join('')}`).join('');
+  // Credits: una riga per voce, "Ruolo: Nome" (testo impostato dal CMS).
+  const creditLines = () => String(CONFIG.credits ?? 'Sviluppo web-app: Andrea Ruggeri\nPronuncia in dialetto: Andrea Bergonzi\nProdotta da: Busa Logistica S.r.l.')
+    .split('\n').map((l) => l.trim()).filter(Boolean);
+  function openCreditsModal() {
+    const root = document.getElementById('modal-root');
+    const opener = document.activeElement;
+    root.innerHTML = `<div class="modal-backdrop" data-close>
+      <div class="modal credits-modal" role="dialog" aria-modal="true" aria-labelledby="credits-title">
+        <div class="grab"></div>
+        <div class="close-row"><button class="icon-btn" data-close aria-label="Chiudi">${icon('close')}</button></div>
+        <img class="credits-logo" src="assets/img/logo-movat.png" alt="MÖVAT!">
+        <h2 id="credits-title">Credits</h2>
+        <dl class="credits-list">${creditLines().map((l) => {
+          const i = l.indexOf(':');
+          return i > 0 ? `<div><dt>${esc(l.slice(0, i).trim())}</dt><dd>${esc(l.slice(i + 1).trim())}</dd></div>` : `<div><dd>${esc(l)}</dd></div>`;
+        }).join('')}</dl>
+      </div></div>`;
+    const bd = root.firstElementChild;
+    bd.addEventListener('click', (e) => { if (e.target === bd || e.target.closest('button[data-close]')) closeModal(opener); });
+    document.addEventListener('keydown', escClose);
+    root.querySelector('button[data-close]').focus();
+  }
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[data-credits]'); if (!a) return;
+    e.preventDefault(); openCreditsModal();
+  });
   // Informativa in una finestra sopra la pagina: chi sta compilando un modulo non esce dal percorso.
   function openPrivacyModal() {
     const root = document.getElementById('modal-root');
@@ -2133,6 +2330,102 @@
     const a = e.target.closest('a[data-privacy-modal]'); if (!a) return;
     e.preventDefault(); openPrivacyModal();
   });
+  /* ---------------- Come giocare: video tutorial ---------------- */
+  // I video sono verticali (9:16, formato reel): in elenco come copertine, al tocco a tutto schermo.
+  function viewTutorials() {
+    const list = window.MOVAT_TUTORIALS || [];
+    const html = `
+      <div class="page">
+        ${tutorialsPreview() ? `<div class="notice preview-note">${icon('visibility')}<span><b>Anteprima:</b> questa sezione la vedi solo tu, perché sei collegato al CMS. Per gli altri non è ancora visibile: la pubblichi dal CMS, in “Come giocare”.</span></div>` : ''}
+        <div class="tut-head"><img src="assets/img/icona-come-giocare.png" alt=""><div>
+          <h1 class="page-title" style="text-align:left">Come giocare</h1>
+          <p class="page-sub" style="text-align:left">Guarda i video e impara a giocare a MÖVAT! in pochi minuti.</p></div></div>
+        ${list.length ? `<div class="tut-grid">${list.map((t, i) => `
+          <button type="button" class="tut-card" data-tut="${i}" aria-label="Guarda il video ${i + 1}: ${esc(t.title)}">
+            <span class="tut-thumb">${t.poster ? `<img src="${esc(t.poster)}" alt="" loading="lazy">` : `<video muted playsinline preload="metadata" src="${esc(t.video)}#t=0.1" tabindex="-1" aria-hidden="true"></video>`}
+              <span class="tut-play">${icon('play_arrow', 'fill')}</span></span>
+            <span class="tut-cap"><small>${esc(t.label || `Video ${i + 1}`)}</small><b>${esc(t.title)}</b>${t.description ? `<span>${esc(t.description)}</span>` : ''}</span>
+          </button>`).join('')}</div>`
+          : `<div class="empty">${icon('smart_display')}<h3>I video tutorial arrivano presto</h3><p class="muted">Nel frattempo trovi le risposte ai dubbi più comuni nelle FAQ.</p>
+            <a class="btn small" href="#/faq" style="margin-top:12px">${icon('help')}Vai alle FAQ</a></div>`}
+      </div>`;
+    return {
+      section: 'tutorial', headTitle: 'Come giocare', back: '#/', title: 'Come giocare', html,
+      mount() {
+        $view.querySelectorAll('[data-tut]').forEach((b) => b.addEventListener('click', () => openVideo(list, Number(b.dataset.tut), b)));
+      },
+    };
+  }
+  // Video a tutto schermo: sfondo nero, solo i comandi del player e la X in alto a destra.
+  // Si chiude anche con il tasto "indietro" del telefono o con Esc.
+  let videoOverlay = null;
+  // Quanti secondi prima della fine compare la domanda sul video successivo, e per quanto resta visibile.
+  const NEXT_ASK_BEFORE = 10, NEXT_ASK_FOR = 7;
+  function openVideo(list, index, opener) {
+    let t = list[index];
+    if (!t || videoOverlay) return;
+    player.stop();
+    const el = document.createElement('div');
+    el.className = 'video-full'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', t.title);
+    el.innerHTML = `<video controls autoplay playsinline></video>
+      <div class="vf-next" role="status" aria-live="polite" hidden></div>
+      <button type="button" class="vf-close" aria-label="Chiudi il video">${icon('close')}</button>`;
+    document.body.appendChild(el);
+    document.documentElement.classList.add('video-open');
+    const video = el.querySelector('video'), $next = el.querySelector('.vf-next');
+    // Stato della domanda "guardare il successivo?": già chiesta per questo video, risposta sì, timer di chiusura.
+    let asked = false, autoNext = false, hideTimer = null;
+    const hideNext = () => { clearTimeout(hideTimer); $next.classList.remove('show'); hideTimer = setTimeout(() => { $next.hidden = true; }, 250); };
+    const showNext = (html, ms) => {
+      clearTimeout(hideTimer); $next.innerHTML = html; $next.hidden = false;
+      requestAnimationFrame(() => $next.classList.add('show'));
+      if (ms) hideTimer = setTimeout(hideNext, ms);
+    };
+    function load(i) {
+      index = i; t = list[i]; asked = false; autoNext = false; hideNext();
+      el.setAttribute('aria-label', t.title);
+      if (t.poster) video.setAttribute('poster', t.poster); else video.removeAttribute('poster');
+      video.src = t.video;
+      video.play().catch(() => { /* se il browser blocca l'avvio automatico, basta premere play */ });
+    }
+    video.addEventListener('timeupdate', () => {
+      const nx = list[index + 1];
+      if (asked || !nx || !video.duration || !isFinite(video.duration)) return;
+      const left = video.duration - video.currentTime;
+      // Nei video molto brevi la domanda arriva a metà, così resta il tempo di rispondere.
+      if (left > Math.min(NEXT_ASK_BEFORE, video.duration / 2) || left < 1) return;
+      asked = true;
+      showNext(`<span class="vf-next-txt"><small>Alla fine guardi il prossimo video?</small><b>${esc(nx.title)}</b></span>
+        <button type="button" class="vf-yes">Sì</button><button type="button" class="vf-no" aria-label="No, grazie">No</button>`, NEXT_ASK_FOR * 1000);
+      $next.querySelector('.vf-yes').addEventListener('click', () => {
+        autoNext = true;
+        showNext(`<span class="vf-next-txt"><small>Alla fine parte</small><b>${esc(nx.title)}</b></span>`, 2500);
+      });
+      $next.querySelector('.vf-no').addEventListener('click', hideNext);
+    });
+    video.addEventListener('ended', () => { if (autoNext && list[index + 1]) load(index + 1); else hideNext(); });
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const onPop = () => close(true);
+    function close(fromHistory) {
+      if (!videoOverlay) return;
+      clearTimeout(hideTimer);
+      video.pause(); video.removeAttribute('src'); video.load();
+      el.remove(); videoOverlay = null;
+      document.documentElement.classList.remove('video-open');
+      document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop);
+      if (!fromHistory && history.state && history.state.movatVideo) history.back();
+      opener?.focus?.();
+    }
+    // Una voce nella cronologia, così il tasto "indietro" chiude il video invece di uscire dalla pagina.
+    history.pushState({ movatVideo: true }, '', location.href);
+    window.addEventListener('popstate', onPop);
+    document.addEventListener('keydown', onKey);
+    el.querySelector('.vf-close').addEventListener('click', () => close());
+    el.querySelector('.vf-close').focus();
+    videoOverlay = { el, close };
+    load(index);
+  }
+
   function viewPrivacy() {
     return {
       section: 'privacy', headTitle: 'Privacy', back: '#/', title: 'Informativa privacy',

@@ -66,9 +66,12 @@ Per inviare le email ci serviamo di [DA COMPLETARE: fornitore del servizio email
 
 ## Scriverci dal modulo contatti
 
-Nella sezione FAQ puoi inviarci domande o segnalazioni. Raccogliamo l’argomento, il testo del messaggio e, solo se chiedi una risposta, il tuo indirizzo email (in quel caso è obbligatorio, altrimenti non potremmo risponderti).
+Nella sezione FAQ puoi inviarci domande o segnalazioni. Raccogliamo l’argomento e il testo del messaggio, e scegli tu come ricevere la risposta:
+• qui nell’app: la risposta compare nella pagina Contatti quando apri l’app dallo stesso browser, riconosciuto dal cookie tecnico “movat_aid” (non serve l’email);
+• via email: in quel caso l’indirizzo è obbligatorio e ti scriviamo lì (la risposta compare anche nell’app);
+• nessuna risposta, per una semplice segnalazione.
 
-I messaggi sono visibili solo al team Busa. Non inviamo copie del messaggio all’indirizzo che indichi: ti risponderemo direttamente noi. Il team riceve un avviso via email quando arriva un nuovo messaggio.
+I messaggi sono visibili solo al team Busa. Non inviamo copie del messaggio all’indirizzo che indichi: riceverai solo la risposta del team. Il team riceve un avviso via email quando arriva un nuovo messaggio.
 
 Se preferisci, puoi scriverci direttamente dalla tua app di posta all’indirizzo indicato sotto il modulo: in quel caso tratteremo i dati contenuti nella tua email per risponderti.
 
@@ -128,7 +131,7 @@ Non vendiamo né cediamo i tuoi dati ad altri.
 • Voti: finché il voto o il contenuto votato esistono; l’impronta della rete viene cancellata dopo 30 giorni.
 • Proposte pubblicate: finché restano pubblicate nell’app o finché non ci chiedi di toglierle.
 • Proposte non pubblicate: finché il team Busa non le elimina; l’email delle proposte rifiutate viene cancellata dopo 180 giorni.
-• Impronte del browser e della rete legate a proposte e messaggi: 30 giorni.
+• Impronte del browser e della rete legate alle proposte: 30 giorni. Per i messaggi del modulo contatti l’impronta della rete si cancella dopo 30 giorni, quella del browser resta finché esiste il messaggio, per mostrarti la risposta nell’app.
 • Link di conferma dell’email: 48 ore.
 • Messaggi del modulo contatti: 365 giorni.
 • Contatori usati per limitare gli invii: al massimo 24 ore.

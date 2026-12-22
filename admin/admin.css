@@ -270,3 +270,24 @@ tr.excluded td:last-child, tr.excluded td:nth-last-child(2) { opacity: 1; }
 .aud-note { grid-area: note; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .aud-note:empty { display: none; }
 @media (max-width: 800px) { .aud-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "file drop" "audio audio" "card card" "note note"; } }
+
+/* FAQ: carte citate */
+.card-picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.card-pick { display: inline-flex; align-items: center; gap: 8px; padding: 4px 4px 4px 8px; border: 1px solid var(--stroke); border-radius: 999px; background: #fff; font-weight: 700; font-size: 14px; }
+.card-pick .thumb { flex: none; }
+.card-pick .btn.icon.sm { width: 28px; min-height: 28px; border-radius: 50%; }
+
+/* Messaggi: risposte del team */
+.msg-reply { background: #f6fbf3; border-color: var(--stroke); }
+
+/* Come giocare: video */
+.vid-box video { width: auto; max-width: 100%; max-height: 420px; border-radius: 12px; background: #0d1a0b; display: block; }
+.vid-progress { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-weight: 800; font-size: 13px; }
+.vid-progress[hidden] { display: none; }
+.vid-progress .bar { flex: 1; height: 10px; border-radius: 6px; background: var(--lime-soft); overflow: hidden; }
+.vid-progress .bar span { display: block; height: 100%; width: 0; background: var(--green); transition: width .2s; }
+
+/* Come giocare: stato di pubblicazione */
+.pub-panel { border-color: #f2cf5b; background: #fffbea; }
+.pub-panel.on { border-color: var(--green-light); background: #f6fcf2; }
+.pub-panel h2 { display: flex; align-items: center; gap: 8px; }

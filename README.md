@@ -47,6 +47,7 @@ Se aggiorni i file senza riavviare il server, il CMS mostra un avviso rosso “R
 
 - **Panoramica:** le proposte da controllare e un elenco di tutto ciò che è ancora segnaposto.
 - **Carte:** numero, nome, copie (il massimo selezionabile in *Crea*), frase in piacentino, traduzione, testo della carta, **immagine** e **audio** caricati dal computer.
+  - **Avviso prima dell'ascolto** (facoltativo): un testo mostrato sopra il lettore audio della carta in *Guarda*, per esempio se la frase contiene una parola non adatta ai bambini; dalle liste viene chiesta una conferma prima di ascoltare. La carta “Mano fortunata” lo riceve già compilato.
 - **Caricamento massivo delle immagini** (in *Carte*):
   - selezioni o trascini tante immagini di carte insieme;
   - per ognuna compili a mano numero, nome, copie nel mazzo, frase, traduzione e testo;
@@ -59,6 +60,8 @@ Se aggiorni i file senza riavviare il server, il CMS mostra un avviso rosso “R
   - se una carta ha già un audio viene segnalato che sarà sostituito; due file sulla stessa carta bloccano il caricamento finché non ne togli uno.
 - **Copertine delle modalità:** i giocatori possono caricarne una quadrata in *Crea* (1024 × 1024 px, JPG, PNG o WEBP); dal CMS puoi sostituirla o toglierla. Senza copertina si usa quella automatica colorata con il camioncino.
 - **Carte proposte** (carte Busa inventate dai giocatori in *Crea → Una carta Busa*):
+  - con **Aggiorna effetti da file** sostituisci solo il testo dell'effetto di carte proposte già presenti, riconosciute dal titolo o dalla frase nel fumetto (tutte le copie): titoli, frasi, traduzioni, immagini, autori e stato non cambiano e le carte Busa originali non vengono toccate. Alla fine compare un riepilogo con le carte non trovate. Per il testo della carta il team può superare il limite dei giocatori, fino a 600 caratteri;
+  - con **Importa proposte** carichi un file con più carte insieme (per esempio arrivate su WhatsApp): entrano tutte *In attesa*, con l'immagine originale nella scheda per confrontare i testi; reimportare lo stesso file non crea doppioni;
   - arrivano *In attesa*: le correggi con l'anteprima dal vivo, poi le approvi e pubblichi oppure le rifiuti;
   - quelle pubblicate compaiono in *Scopri → Carte dei giocatori*, dove si votano e si condividono come immagine PNG o JPG;
   - in *Testi e impostazioni → Crea una carta Busa* carichi il **template** (carta vuota con sfondo e camioncino), imposti il **numero massimo di caratteri** di titolo, frase, traduzione e testo, e regoli la **posizione** di balloon e riquadro del testo guardando l'anteprima.
@@ -69,13 +72,15 @@ Se aggiorni i file senza riavviare il server, il CMS mostra un avviso rosso “R
   - alle modalità del team Busa puoi aggiungere un'**icona** (PNG trasparente) che compare in un cerchio verde accanto al titolo: ne regoli la dimensione e la **posizione**, trascinandola nel cerchio grande, con i cursori o con le frecce della tastiera (*Centra* la riporta al centro).
 - **Proposte (modalità e carte):** arrivano sempre *In attesa* e non sono visibili nell'app finché non le approvi. Nella scheda vedi se l'autore ha chiesto le notifiche e se ha confermato l'email, e un avviso di **possibile duplicato** quando un'altra proposta ha lo stesso titolo o contenuto (solo una segnalazione: nessuna proposta viene scartata in automatico).
 - **Voti:** per ogni modalità e carta dei giocatori: media, voti validi, **distribuzione delle stelle**, nuovi voti degli ultimi 30 giorni e **segnali da verificare** (picchi, raffiche, più voti dalla stessa rete, voti cambiati spesso). Puoi **escludere** un voto dalla media indicando il motivo e **ripristinarlo**, e **sospendere/riattivare** le votazioni di un contenuto. I voti dimostrativi si eliminano in un colpo.
-- **Messaggi:** domande e segnalazioni inviate dal modulo contatti dell'app, visibili solo nel CMS (con stato, note interne e risposta dalla tua posta).
+- **Messaggi:** domande e segnalazioni inviate dal modulo contatti dell'app, visibili solo nel CMS. Chi scrive sceglie come ricevere la risposta: **nell'app** (sullo stesso telefono, senza email), **via email** oppure nessuna. Dal CMS rispondi nel messaggio: la risposta compare nell'app, nella pagina Contatti (con l'avviso “Hai una nuova risposta” nelle FAQ), e se richiesto parte anche per email.
 - **FAQ:** domande e risposte, categorie (anche da rinominare) e ordine.
-  - Una FAQ collegata a una carta compare anche nel box *Dubbi su questa carta*, quando si apre la carta nell'app.
-  - Puoi scegliere se mostrarla **nella lista FAQ e sulla carta** oppure **solo sulla carta**.
+- **Come giocare:** i video tutorial della voce “Come giocare” nella Home, subito prima di FAQ. La voce resta **in prova** finché non spunti *Pubblica la voce “Come giocare” per tutti*: fino ad allora la vedi solo tu, con l'etichetta “Anteprima”, aprendo l'app nello stesso browser in cui sei collegato al CMS. Per ogni tutorial carichi il video, una scritta facoltativa sotto la copertina (se vuota compare “Video 1”, “Video 2”…) (MP4 consigliato, o WebM, fino a 500 MB, con barra di avanzamento), un titolo, una descrizione e una copertina facoltative; puoi nasconderlo e cambiare l'ordine. I video pensati per il telefono sono verticali (1080 × 1920, come i reel di Instagram): nell'app compaiono come copertine 9:16 e, toccandone una, il video parte a tutto schermo con i soli comandi del player e la X in alto a destra (si chiude anche con il tasto Indietro del telefono). Una decina di secondi prima della fine compare in alto, per qualche secondo, la domanda se guardare il video successivo: toccando “Sì” parte da solo appena finisce quello in corso. I video restano sul vostro server. I backup notturni del server non includono i video: conservate gli originali.
+  - Una FAQ può essere collegata a **una o più carte**: compare nel box *Dubbi su questa carta* di ognuna, quando si apre la carta nell'app.
+  - Puoi scegliere se mostrarla **nella lista FAQ e sulle carte** oppure **solo sulle carte**.
   - In fondo alle FAQ c'è il box **“Non trovi la risposta? Contattaci!”**: apre l'app di posta con destinatario e oggetto già compilati. Testo, email e oggetto si cambiano in *Testi e impostazioni*.
 - **Testi e impostazioni:** (compreso il **logo Busa** in fondo alla Home)
   - frase di benvenuto, testi sotto le 4 voci del menu in Home, footer, formato delle carte e informativa privacy;
+  - **Credits**: il testo dell'overlay che si apre dalla voce “Credits” nel footer, una riga per voce (“Ruolo: Nome”); se il campo è vuoto la voce non compare;
   - **informativa privacy**: il pulsante *Usa il modello aggiornato* carica un'informativa completa, scritta in base alle funzioni dell'app (testo leggibile anche in `docs/informativa-privacy.md`). Completa le parti `[DA COMPLETARE]` e `[DA VERIFICARE]`, salva e togli l'avviso “testo segnaposto”;
   - email per le notifiche delle nuove proposte e dei nuovi messaggi;
   - **protezioni e classifica:** proposte al giorno per browser (predefinite 3) e voti minimi per entrare nella classifica “Valutazione più alta” (predefiniti 5), con lo stato di antibot ed email;
@@ -198,6 +203,7 @@ Aprendo solo la cartella `app/` (per esempio con `python3 -m http.server`), l'ap
 
 ## Note tecniche
 
+- In *Crea* chi sta creando una carta o una modalità può **salvarla e condividerla prima dell'invio** (anche senza inviarla): la carta come immagine PNG/JPG, la modalità come PDF “in prova” o come testo. Tutto avviene sul dispositivo: niente arriva al server e l'email non compare mai.
 - Il PDF delle modalità (15 × 19 cm) viene creato direttamente nel browser con [jsPDF](https://github.com/parallax/jsPDF) 2.5.1, incluso in `app/assets/vendor/` con la sua licenza MIT: non serve collegarsi ad altri siti.
 - Le preferenze di visualizzazione (1 per riga, 2 per riga, griglia, lista) sono ricordate su ogni dispositivo.
 - Le animazioni (ingresso delle pagine, liste a cascata, stelle, conferme, menu) sono brevi, partono solo all'apertura di una pagina e si disattivano da sole se il telefono o il computer ha attiva l'opzione “riduci movimento”. Sono raccolte in fondo a `app/css/app.css`.

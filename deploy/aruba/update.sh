@@ -27,6 +27,19 @@ install -m 644 /opt/movat/deploy/aruba/movat.service /etc/systemd/system/movat.s
 install -m 755 /opt/movat/deploy/aruba/backup.sh /usr/local/bin/movat-backup
 systemctl daemon-reload
 
+echo "==> Configurazione di Caddy (HTTPS)"
+# Il dominio si ricava da PUBLIC_URL nelle impostazioni; se la nuova configurazione non è valida resta quella attuale.
+DOMAIN=$(grep -E '^PUBLIC_URL=' /etc/movat/movat.env | head -1 | sed -E 's#^PUBLIC_URL=https?://##; s#/.*$##')
+if [[ -n "$DOMAIN" ]] && command -v caddy >/dev/null; then
+  sed "s#__DOMAIN__#$DOMAIN#g" /opt/movat/deploy/aruba/Caddyfile > /tmp/Caddyfile.movat
+  if caddy validate --config /tmp/Caddyfile.movat --adapter caddyfile >/dev/null 2>&1; then
+    cp /tmp/Caddyfile.movat /etc/caddy/Caddyfile && systemctl reload caddy && echo "Caddy aggiornato per $DOMAIN"
+  else
+    echo "La nuova configurazione di Caddy non è valida: resta quella attuale."
+  fi
+  rm -f /tmp/Caddyfile.movat
+fi
+
 echo "==> Riavvio"
 systemctl restart movat
 sleep 2

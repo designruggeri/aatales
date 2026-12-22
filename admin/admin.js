@@ -68,6 +68,8 @@
     });
   }
   const cardById = (id) => DATA.cards.find((c) => c.id === id);
+  // Carte citate da una FAQ (una FAQ può riguardare più carte).
+  const faqCards = (f) => (Array.isArray(f.cardIds) ? f.cardIds : f.cardId ? [f.cardId] : []);
   const sortedCards = () => [...DATA.cards].sort((a, b) => a.number - b.number);
   const modeTotal = (m) => Object.values(m.cards || {}).reduce((a, b) => a + b, 0);
   function cardArt(c) {
@@ -98,6 +100,7 @@
     ['carte-proposte', 'draw', 'Carte proposte'],
     ['voti', 'star', 'Voti'],
     ['messaggi', 'mail', 'Messaggi'],
+    ['come-giocare', 'smart_display', 'Come giocare'],
     ['faq', 'help', 'FAQ'],
     ['impostazioni', 'tune', 'Testi e impostazioni'],
     ['backup', 'cloud_download', 'Backup'],
@@ -114,7 +117,7 @@
     if (DATA && stale) { stale = false; try { await reload(); ME = { ...ME, ...(await api('GET', 'me')) }; } catch { /* si usano i dati già caricati */ } }
     if (!DATA) { $root.innerHTML = `<div class="empty">${icon('progress_activity', 'spin')} Caricamento…</div>`; try { await reload(); } catch (e) { $root.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; } }
     const [sec, id] = parts;
-    const views = { carte: id === 'importa' ? viewImport : id === 'audio' ? viewAudioImport : id ? viewCard : viewCards, modalita: id ? viewMode : viewModes, 'carte-proposte': id ? viewUserCardAdmin : viewUserCardsAdmin, voti: viewVotes, messaggi: viewMessages, faq: id ? viewFaqItem : viewFaq, impostazioni: viewSettings, backup: viewBackup };
+    const views = { carte: id === 'importa' ? viewImport : id === 'audio' ? viewAudioImport : id ? viewCard : viewCards, modalita: id ? viewMode : viewModes, 'carte-proposte': id ? viewUserCardAdmin : viewUserCardsAdmin, voti: viewVotes, messaggi: viewMessages, 'come-giocare': id ? viewTutorial : viewTutorials, faq: id ? viewFaqItem : viewFaq, impostazioni: viewSettings, backup: viewBackup };
     const view = sec ? views[sec] : viewDashboard;
     if (!view) return go('#/');
     const pending = DATA.modes.filter((m) => m.status === 'pending').length;
@@ -278,7 +281,7 @@
 
   function viewCard($m, id) {
     const isNew = id === 'nuova';
-    const c = isNew ? { number: Math.max(0, ...DATA.cards.map((x) => x.number)) + 1, name: '', copies: 1, color: '#439626', icon: 'style', dialect: '', translation: '', text: '', image: '', audio: '' } : cardById(id);
+    const c = isNew ? { number: Math.max(0, ...DATA.cards.map((x) => x.number)) + 1, name: '', copies: 1, color: '#439626', icon: 'style', dialect: '', translation: '', text: '', image: '', audio: '', audioNote: '' } : cardById(id);
     if (!c) { $m.innerHTML = `<p class="empty">Carta non trovata. <a href="#/carte">Torna alle carte</a></p>`; return; }
     const usedIn = isNew ? [] : DATA.modes.filter((m) => m.cards[c.id]);
     $m.innerHTML = `
@@ -303,6 +306,9 @@
               <p class="help">Nell’app compare sotto la frase, quando si apre la carta.</p></div>
             <div class="field"><span class="label">Audio</span>${uploadField('audio', c.audio)}
               <p class="help">MP3 o M4A consigliati, massimo 15 MB.</p></div>
+            <div class="field"><label for="audioNote">Avviso prima dell’ascolto <span class="opt">(facoltativo)</span></label>
+              <textarea id="audioNote" name="audioNote" rows="2" maxlength="200" placeholder="Es. nella frase c’è una parola non adatta ai bambini">${esc(c.audioNote || '')}</textarea>
+              <p class="help">Compare sopra il lettore audio della carta in Guarda; dalle liste viene chiesta una conferma prima di ascoltare. <a href="#" id="note-suggest">Usa il testo suggerito</a></p></div>
           </div>
           <div class="panel form">
             <h2>Immagine</h2>
@@ -317,7 +323,7 @@
           </div>
           ${usedIn.length ? `<div class="notice">${icon('info')}<span>Usata in ${usedIn.length} modalità: ${usedIn.map((m) => `<a href="#/modalita/${esc(m.id)}">${esc(m.title)}</a>`).join(', ')}.</span></div>` : ''}
           ${isNew ? '' : `<div class="panel" style="margin-top:16px"><div class="panel-head"><h2>FAQ di questa carta</h2><a class="btn secondary sm" href="#/faq/nuova?carta=${esc(c.id)}">${icon('add')}Nuova FAQ</a></div>
-            ${(() => { const fq = DATA.faq.filter((f) => f.cardId === c.id); return fq.length
+            ${(() => { const fq = DATA.faq.filter((f) => faqCards(f).includes(c.id)); return fq.length
               ? fq.map((f) => `<p style="margin-top:6px"><a href="#/faq/${esc(f.id)}"><b>${esc(f.q)}</b></a> ${f.showInList === false ? '<span class="badge">Solo sulla carta</span>' : '<span class="badge">Anche nella lista FAQ</span>'}</p>`).join('')
               : '<p class="muted">Nessuna FAQ collegata. Quelle che crei compaiono nell’app sotto la carta.</p>'; })()}</div>`}
         </div>
@@ -332,6 +338,11 @@
       </form>`;
     const $f = document.getElementById('f');
     const values = () => Object.fromEntries(new FormData($f));
+    document.getElementById('note-suggest').addEventListener('click', (e) => {
+      e.preventDefault();
+      document.getElementById('audioNote').value = 'Attenzione: nella frase in dialetto c’è una parola un po’ volgare. Se ci sono bambini, valuta tu se farla ascoltare.';
+      dirty = true;
+    });
     const preview = () => { const v = values(); document.getElementById('preview').innerHTML = cardArt({ ...v, number: v.number || '?' }); };
     preview(); watchDirty($f);
     // Il numero accetta solo cifre (campo di testo, senza frecce su/giù).
@@ -652,7 +663,11 @@
     list0.forEach((x) => { counts[x.status]++; if (x.source === 'demo') counts.demo++; });
     $m.innerHTML = `
       <div class="page-head"><div><h1>Carte proposte</h1><p class="muted">Carte Busa inventate dai giocatori in “Crea → Carta Busa”. Quelle pubblicate compaiono in “Scopri → Carte dei giocatori”.</p></div>
-        <a class="btn secondary" href="#/impostazioni?sezione=carta">${icon('tune')}Template e limiti</a></div>
+        <div class="row"><label class="btn secondary" for="imp-file" style="cursor:pointer">${icon('upload_file')}Importa proposte</label>
+          <input type="file" id="imp-file" accept="application/json,.json" hidden>
+          <label class="btn secondary" for="upd-file" style="cursor:pointer">${icon('edit_note')}Aggiorna effetti da file</label>
+          <input type="file" id="upd-file" accept="application/json,.json" hidden>
+          <a class="btn secondary" href="#/impostazioni?sezione=carta">${icon('tune')}Template e limiti</a></div></div>
       <div class="tabs" role="group" aria-label="Filtra">
         ${[['pending', 'In attesa'], ['published', 'Pubblicate'], ['rejected', 'Rifiutate'], ['tutte', 'Tutte'], ['demo', 'Di esempio']].map(([k, l]) =>
           `<button class="tab" data-f="${k}" aria-pressed="${state.filtro === k}">${l} <span class="badge">${k === 'tutte' ? list0.length : counts[k]}</span></button>`).join('')}
@@ -680,19 +695,58 @@
     draw();
     $m.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { state.filtro = b.dataset.f; $m.querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-pressed', x === b)); sync(); draw(); });
     document.getElementById('q').addEventListener('input', (e) => { state.q = e.target.value; sync(); draw(); });
+    // Importazione da file JSON: le carte arrivano tutte "In attesa", da completare e poi pubblicare o rifiutare.
+    document.getElementById('imp-file').addEventListener('change', async (e) => {
+      const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+      let json;
+      try { json = JSON.parse(await file.text()); } catch { return toast('Il file non è un file di importazione valido', true); }
+      const cards = Array.isArray(json) ? json : json.cards;
+      if (!Array.isArray(cards) || !cards.length) return toast('Il file non contiene carte', true);
+      if (!confirm(`Importare ${cards.length} carte come proposte “In attesa”? Non verranno pubblicate finché non le approvi.`)) return;
+      const r = await act(null, () => api('POST', 'user-cards/import', { cards }));
+      if (!r) return;
+      const parts = [`${r.created} carte importate`];
+      if (r.skipped.length) parts.push(`${r.skipped.length} già presenti`);
+      if (r.errors.length) parts.push(`${r.errors.length} con errori`);
+      toast(parts.join(' · '), r.errors.length > 0);
+      if (r.errors.length) alert('Carte non importate:\n\n' + r.errors.join('\n'));
+      history.replaceState(null, '', '#/carte-proposte?filtro=pending'); route();
+    });
+    // Aggiornamento del solo testo (effetto di gioco) di carte proposte già presenti.
+    document.getElementById('upd-file').addEventListener('change', async (e) => {
+      const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+      let json;
+      try { json = JSON.parse(await file.text()); } catch { return toast('Il file non è un file di aggiornamento valido', true); }
+      const updates = Array.isArray(json) ? json : json.updates;
+      if (!Array.isArray(updates) || !updates.length) return toast('Il file non contiene aggiornamenti', true);
+      if (!confirm(`Aggiornare il testo dell’effetto di ${updates.length} carte proposte? Cambia solo il testo della carta: titoli, frasi, traduzioni, immagini, autori e stato restano come sono. Le carte Busa originali non vengono toccate.`)) return;
+      const r = await act(null, () => api('POST', 'user-cards/update-texts', { updates }));
+      if (!r) return;
+      const changed = r.results.reduce((n, x) => n + x.updated, 0), copies = r.results.reduce((n, x) => n + x.found.length, 0);
+      const lines = [`Carte trovate: ${r.results.length} su ${updates.length} (${copies} proposte nel CMS, comprese le copie).`, `Testi aggiornati: ${changed}${copies - changed ? ` · già uguali: ${copies - changed}` : ''}.`];
+      const multi = r.results.filter((x) => x.found.length > 1);
+      if (multi.length) lines.push('', 'Con più copie (aggiornate tutte):', ...multi.map((x) => `• ${x.title}: ${x.found.length} copie`));
+      if (r.notFound.length) lines.push('', 'Non trovate:', ...r.notFound.map((t) => '• ' + t));
+      if (r.errors.length) lines.push('', 'Non aggiornate:', ...r.errors.map((t) => '• ' + t));
+      if (r.overPlayerLimit?.length) lines.push('', `Più lunghe del limite dei giocatori (${DATA.settings.cardMaker.limits.text} caratteri), salvate comunque per intero:`, ...r.overPlayerLimit.map((t) => '• ' + t));
+      alert(lines.join('\n'));
+      route();
+    });
   }
 
   function viewUserCardAdmin($m, id) {
     const c = DATA.userCards.find((x) => x.id === id);
     if (!c) { $m.innerHTML = `<p class="empty">Carta non trovata. <a href="#/carte-proposte">Torna alle carte proposte</a></p>`; return; }
     const L = DATA.settings.cardMaker.limits;
+    // Per il testo della carta il team può superare il limite dei giocatori (fino a 600 caratteri).
+    const maxOf = (k) => (k === 'text' ? Math.max(L.text, 600) : L[k]);
     const tf = (k, label, rows) => `<div class="field"><label for="${k}">${label}</label>
-      ${rows ? `<textarea id="${k}" name="${k}" maxlength="${L[k]}" rows="${rows}">${esc(c[k] || '')}</textarea>` : `<input id="${k}" name="${k}" type="text" maxlength="${L[k]}" value="${esc(c[k] || '')}">`}
-      <p class="help" style="text-align:right"><span data-cnt="${k}">${(c[k] || '').length}</span>/${L[k]}</p></div>`;
+      ${rows ? `<textarea id="${k}" name="${k}" maxlength="${maxOf(k)}" rows="${rows}">${esc(c[k] || '')}</textarea>` : `<input id="${k}" name="${k}" type="text" maxlength="${maxOf(k)}" value="${esc(c[k] || '')}">`}
+      <p class="help" style="text-align:right"><span data-cnt="${k}">${(c[k] || '').length}</span>/${L[k]}${k === 'text' ? ' <span class="muted">(limite dei giocatori)</span>' : ''}</p></div>`;
     $m.innerHTML = `
       <a class="crumb" href="#/carte-proposte">${icon('arrow_back')}Carte proposte</a>
       <div class="page-head"><div><h1>${esc(c.title)}</h1>
-        <p class="muted">${statusBadge(c.status)} · ${c.source === 'demo' ? 'Carta di esempio' : 'Proposta da un giocatore'} il ${fmtDate(c.createdAt)}</p></div></div>
+        <p class="muted">${statusBadge(c.status)} · ${c.source === 'demo' ? 'Carta di esempio' : c.source === 'importata' ? 'Importata da file' : 'Proposta da un giocatore'} il ${fmtDate(c.createdAt)}</p></div></div>
       ${c.status === 'pending' ? `<div class="notice warn" style="margin-bottom:16px">${icon('pending_actions')}<span>Questa carta non è visibile nell’app. Controllala, correggi eventuali errori e poi pubblicala o rifiutala.</span></div>` : ''}
       ${proposalInfo(c, 'carte-proposte')}
       <form class="split" id="f" novalidate>
@@ -715,6 +769,9 @@
           ${votesSummaryPanel(c, 'card:' + c.id)}
         </div>
         <aside class="sticky">
+          ${c.sourceImage ? `<div class="panel"><div class="panel-head" style="margin-bottom:8px"><h2>Immagine originale</h2><a class="btn secondary sm" href="${esc(asset(c.sourceImage))}" target="_blank" rel="noopener">${icon('open_in_new')}Apri</a></div>
+            <img src="${esc(asset(c.sourceImage))}" alt="Immagine con cui è arrivata la proposta" style="width:100%;border-radius:12px;display:block">
+            <p class="help">Come è arrivata la carta: confrontala con i testi qui a fianco.</p></div>` : ''}
           <div class="panel"><canvas id="uc-prev" style="width:100%;border-radius:12px;display:block"></canvas>
             <button type="button" class="btn secondary sm" id="dl" style="margin-top:10px;width:100%">${icon('download')}Scarica immagine PNG</button></div>
           <div class="panel form">
@@ -1127,7 +1184,7 @@
       <div class="tabs" role="group" aria-label="Filtra">${[['aperti', 'Da gestire'], ['archiviati', 'Archiviati'], ['tutti', 'Tutti']].map(([k, l]) => `<a class="tab" href="#/messaggi?filtro=${k}" aria-pressed="${filtro === k}">${l}</a>`).join('')}</div>
       <div class="panel"><div class="table-wrap"><table><thead><tr><th>Messaggio</th><th>Argomento</th><th>Risposta</th><th>Stato</th><th>Data</th><th></th></tr></thead><tbody>
       ${list.map((x) => `<tr class="clickable" data-href="#/messaggi/${esc(x.id)}"><td><span class="title">${esc(x.message.slice(0, 90))}${x.message.length > 90 ? '…' : ''}</span></td>
-        <td class="small">${esc(MSG_TOPIC[x.topic] || x.topic)}</td><td class="small">${x.wantsReply ? icon('reply') + ' Chiesta' : '<span class="muted">No</span>'}</td>
+        <td class="small">${esc(MSG_TOPIC[x.topic] || x.topic)}</td><td class="small">${x.replies?.length ? icon('done_all') + ' Risposto' : x.replyVia === 'email' ? icon('mail') + ' Via email' : x.replyVia === 'app' ? icon('smartphone') + ' Nell’app' : '<span class="muted">Non richiesta</span>'}</td>
         <td><span class="badge ${x.status === 'new' ? 'pending' : ''}">${MSG_STATUS[x.status] || x.status}</span></td><td class="muted small">${fmtDate(x.createdAt)}</td><td style="text-align:right">${icon('chevron_right', 'muted')}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nessun messaggio.</td></tr>'}
       </tbody></table></div></div>`;
     bindRows($m);
@@ -1136,23 +1193,155 @@
     const x = DATA.messages.find((m) => m.id === id);
     if (!x) { $m.innerHTML = `<p class="empty">Messaggio non trovato. <a href="#/messaggi">Torna ai messaggi</a></p>`; return; }
     if (x.status === 'new') { try { await api('PUT', 'messages/' + encodeURIComponent(x.id), { status: 'read' }); x.status = 'read'; } catch { /* resta "nuovo" */ } }
+    const mail = ME.security?.mail && ME.security.mail !== 'off';
+    const via = x.replyVia || (x.wantsReply ? 'email' : 'none');
+    // Dove arriverà la risposta, detto in chiaro prima di scriverla.
+    const where = [];
+    if (x.inApp) where.push(`${icon('smartphone')} <b>nell’app</b>, sul telefono da cui ha scritto (pagina Contatti)`);
+    if (via === 'email' && x.email) where.push(mail ? `${icon('mail')} <b>via email</b> a ${esc(x.email)} <span class="muted">(indirizzo non verificato)</span>` : `${icon('mail')} via email a ${esc(x.email)}: <span class="muted">le email non sono configurate sul server, usa “Rispondi con la tua posta”</span>`);
+    const canReply = x.inApp || (via === 'email' && x.email && mail);
+    const choice = via === 'email' ? 'ha chiesto una risposta via email' : via === 'app' ? 'ha chiesto una risposta nell’app' : 'non ha chiesto una risposta';
     // Il testo dell'utente è mostrato come testo semplice (mai come HTML).
     $m.innerHTML = `
       <a class="crumb" href="#/messaggi">${icon('arrow_back')}Messaggi</a>
       <div class="page-head"><div><h1>${esc(MSG_TOPIC[x.topic] || 'Messaggio')}</h1><p class="muted">Ricevuto il ${fmtDate(x.createdAt)} · <span class="badge">${MSG_STATUS[x.status]}</span>${x.browserTag ? ` · browser <code>${esc(x.browserTag)}</code>` : ''}</p></div></div>
       <div class="split">
-        <div class="panel"><p class="msg-text">${esc(x.message)}</p></div>
+        <div>
+          <div class="panel"><p class="msg-text">${esc(x.message)}</p></div>
+          ${(x.replies || []).map((r) => `<div class="panel msg-reply"><p class="muted small">${icon('support_agent')} Risposta di ${esc(r.by || 'team')} · ${fmtDate(r.at)} · ${[r.inApp ? 'nell’app' : '', r.emailed ? 'inviata via email' : ''].filter(Boolean).join(' e ') || 'solo registrata'}</p><p class="msg-text">${esc(r.text)}</p></div>`).join('')}
+          <div class="panel form">
+            <h2 style="font-size:18px">Rispondi</h2>
+            <p class="small">La persona ${choice}.</p>
+            ${where.length ? `<p class="small">La risposta arriverà:</p><ul class="small" style="margin:0 0 4px 18px">${where.map((w) => `<li>${w}</li>`).join('')}</ul>`
+              : `<p class="notice warn">${icon('info')}<span>Non c’è modo di far arrivare una risposta: il messaggio non ha un’email e il collegamento con il browser di chi ha scritto non è più disponibile (messaggi precedenti a questa funzione o arrivati da un browser che ha cancellato i dati).</span></p>`}
+            ${canReply ? `<div class="field"><label for="reply">Testo della risposta</label><textarea id="reply" rows="5" maxlength="3000" placeholder="Scrivi qui la risposta del team Busa"></textarea></div>
+              <div class="row"><button class="btn" id="send-reply">${icon('send')}Invia la risposta</button>
+              ${via === 'email' && x.email ? `<a class="btn secondary" href="mailto:${esc(x.email)}?subject=${encodeURIComponent('Risposta dal team MÖVAT!')}">${icon('reply')}Rispondi con la tua posta</a>` : ''}</div>`
+              : via === 'email' && x.email ? `<a class="btn" href="mailto:${esc(x.email)}?subject=${encodeURIComponent('Risposta dal team MÖVAT!')}">${icon('reply')}Rispondi con la tua posta</a>` : ''}
+          </div>
+        </div>
         <aside><div class="panel form">
-          <div class="field"><span class="label">Risposta</span>${x.wantsReply ? `<p>La persona chiede una risposta a <b>${esc(x.email)}</b> <span class="muted">(indirizzo non verificato)</span>.</p>
-            <a class="btn" href="mailto:${esc(x.email)}?subject=${encodeURIComponent('Risposta dal team MÖVAT!')}">${icon('reply')}Rispondi con la tua posta</a>` : `<p class="muted">Nessuna risposta richiesta${x.email ? `; email indicata: ${esc(x.email)}` : ''}.</p>`}</div>
           <div class="field"><label for="note">Note interne</label><textarea id="note" rows="3">${esc(x.adminNote || '')}</textarea></div>
           <div class="row"><select id="st">${Object.entries(MSG_STATUS).map(([k, l]) => `<option value="${k}" ${k === x.status ? 'selected' : ''}>${l}</option>`).join('')}</select>
             <button class="btn" id="save">${icon('save')}Salva</button></div>
           <button class="btn danger" id="del">${icon('delete')}Elimina il messaggio</button>
         </div></aside>
       </div>`;
+    document.getElementById('send-reply')?.addEventListener('click', async (e) => {
+      const text = document.getElementById('reply').value.trim();
+      if (!text) return toast('Scrivi la risposta', true);
+      const sendEmail = via === 'email' && !!x.email && mail;
+      const r = await act(e.currentTarget, () => api('POST', `messages/${encodeURIComponent(x.id)}/reply`, { text, sendEmail }));
+      if (!r) return;
+      toast(r.emailed ? 'Risposta inviata via email e visibile nell’app' : r.inApp ? 'Risposta visibile nell’app' : 'Risposta registrata', false);
+      route();
+    });
     document.getElementById('save').onclick = async (e) => { if (await act(e.currentTarget, () => api('PUT', 'messages/' + encodeURIComponent(x.id), { status: document.getElementById('st').value, adminNote: document.getElementById('note').value }), 'Messaggio aggiornato')) route(); };
     document.getElementById('del').onclick = async (e) => { if (confirm('Eliminare definitivamente questo messaggio?') && await act(e.currentTarget, () => api('DELETE', 'messages/' + encodeURIComponent(x.id)), 'Messaggio eliminato')) go('#/messaggi'); };
+  }
+
+  /* ---------------- Come giocare: video tutorial ---------------- */
+  const tutorials = () => [...(DATA.tutorials || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  function viewTutorials($m) {
+    const list = tutorials();
+    $m.innerHTML = `
+      <div class="page-head"><div><h1>Come giocare</h1><p class="muted">Video tutorial mostrati nella voce “Come giocare” della Home. I video restano sul vostro server.</p></div>
+        <a class="btn" href="#/come-giocare/nuovo">${icon('add')}Nuovo tutorial</a></div>
+      ${(() => { const on = DATA.settings.tutorialsPublic === true; return `<div class="panel pub-panel ${on ? 'on' : ''}">
+        <div class="panel-head" style="margin-bottom:6px"><h2>${icon(on ? 'public' : 'visibility_off')} ${on ? 'Pubblicata: la vedono tutti' : 'In prova: la vedi solo tu'}</h2></div>
+        <p class="small">${on ? 'La voce “Come giocare” compare nella Home dell’app per tutti.' : 'La voce “Come giocare” non compare nell’app per i giocatori. Tu la vedi, con l’etichetta “Anteprima”, aprendo l’app nello stesso browser in cui sei collegato al CMS.'}</p>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="tut-public" ${on ? 'checked' : ''}><span><b>Pubblica la voce “Come giocare” per tutti</b></span></label>
+        <div class="row" style="margin-top:10px"><button class="btn" id="tut-pub-save">${icon('save')}Salva</button><a class="btn secondary" href="/#/come-giocare" target="_blank" rel="noopener">${icon('open_in_new')}Apri nell’app</a></div>
+      </div>`; })()}
+      <div class="panel"><div class="panel-head"><h2>Video</h2><span class="muted small">Usa le frecce per cambiare l’ordine.</span></div>
+        ${list.length ? `<div class="table-wrap"><table><thead><tr><th>Tutorial</th><th>Video</th><th>Stato</th><th>Ordine</th></tr></thead><tbody>
+          ${list.map((t, i) => `<tr><td><a href="#/come-giocare/${esc(t.id)}" class="title" style="text-decoration:none;color:inherit">${esc(t.title)}</a>${t.description ? `<div class="muted small">${esc(t.description.slice(0, 90))}${t.description.length > 90 ? '…' : ''}</div>` : ''}</td>
+            <td class="small">${t.video ? icon('check_circle', 'fill yes') + ' Caricato' : '<span class="muted">Manca</span>'}</td>
+            <td>${t.published !== false && t.video ? '<span class="badge published">Visibile</span>' : '<span class="badge">Nascosto</span>'}</td>
+            <td class="row" style="flex-wrap:nowrap"><button class="btn secondary sm icon" data-mv="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Sposta su">${icon('arrow_upward')}</button>
+              <button class="btn secondary sm icon" data-mv="${i}" data-d="1" ${i < list.length - 1 ? '' : 'disabled'} aria-label="Sposta giù">${icon('arrow_downward')}</button></td></tr>`).join('')}
+          </tbody></table></div>` : `<p class="empty">${icon('smart_display')} Nessun tutorial: nell’app compare “I video tutorial arrivano presto”.</p>`}
+      </div>`;
+    document.getElementById('tut-pub-save').addEventListener('click', async (e) => {
+      const on = document.getElementById('tut-public').checked;
+      if (on && !list.some((t) => t.published !== false && t.video) && !confirm('Non c’è ancora nessun video visibile: i giocatori vedranno “I video tutorial arrivano presto”. Pubblicare comunque?')) return;
+      if (await act(e.currentTarget, () => api('PUT', 'settings', { tutorialsPublic: on }), on ? 'Come giocare pubblicata per tutti' : 'Come giocare nascosta: la vedi solo tu')) route();
+    });
+    $m.querySelectorAll('[data-mv]').forEach((b) => b.addEventListener('click', async () => {
+      const i = Number(b.dataset.mv), j = i + Number(b.dataset.d), ids = list.map((t) => t.id);
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      if (await act(b, () => api('POST', 'tutorials-order', { ids }))) route();
+    }));
+  }
+  // Caricamento del video con barra di avanzamento: il file viene inviato così com'è (fino a 500 MB).
+  function uploadVideo(file, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/admin/upload-video');
+      xhr.setRequestHeader('X-Movat-Cms', '1');
+      xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name));
+      xhr.setRequestHeader('Content-Type', file.type);
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+      xhr.onload = () => { let out = {}; try { out = JSON.parse(xhr.responseText); } catch { /* risposta non JSON */ }
+        if (xhr.status === 200) resolve(out); else reject(new Error(out.error || (xhr.status === 413 ? 'Video troppo grande' : 'Caricamento non riuscito'))); };
+      xhr.onerror = () => reject(new Error('Connessione interrotta durante il caricamento'));
+      xhr.send(file);
+    });
+  }
+  function viewTutorial($m, id) {
+    const isNew = id === 'nuovo';
+    const t = isNew ? { title: '', label: '', description: '', video: '', poster: '', published: true } : (DATA.tutorials || []).find((x) => x.id === id);
+    if (!t) { $m.innerHTML = `<p class="empty">Tutorial non trovato. <a href="#/come-giocare">Torna ai tutorial</a></p>`; return; }
+    let video = t.video;
+    $m.innerHTML = `
+      <a class="crumb" href="#/come-giocare">${icon('arrow_back')}Come giocare</a>
+      <div class="page-head"><h1>${isNew ? 'Nuovo tutorial' : esc(t.title)}</h1></div>
+      <form class="split" id="f" novalidate>
+        <div class="panel form">
+          <div class="field"><label for="label">Scritta sopra il titolo <span class="opt">(facoltativa)</span></label><input id="label" name="label" type="text" maxlength="40" value="${esc(t.label || '')}" placeholder="Video ${isNew ? (DATA.tutorials || []).length + 1 : (DATA.tutorials || []).filter((x) => x.published !== false && x.video).sort((a, z) => (a.order ?? 0) - (z.order ?? 0)).findIndex((x) => x.id === t.id) + 1 || 1}"><p class="help">La piccola scritta verde sotto la copertina, ad esempio “Video 1”, “Base” o “Per esperti”. Se la lasci vuota compare “Video” con il numero in elenco.</p></div>
+          <div class="field"><label for="title">Titolo</label><input id="title" name="title" type="text" maxlength="80" value="${esc(t.title)}" placeholder="Es. Come si prepara il mazzo"></div>
+          <div class="field"><label for="description">Descrizione <span class="opt">(facoltativa)</span></label><textarea id="description" name="description" rows="3" maxlength="600">${esc(t.description || '')}</textarea></div>
+          <div class="field"><span class="label">Video</span>
+            <div class="vid-box" id="vid-box"></div>
+            <label class="btn secondary sm" style="margin-top:8px;cursor:pointer">${icon('upload')}<span id="vid-btn">${video ? 'Sostituisci il video' : 'Carica il video'}</span><input type="file" id="vid-file" accept="video/mp4,video/webm" hidden></label>
+            <div class="vid-progress" id="vid-progress" hidden><div class="bar"><span id="vid-bar"></span></div><span id="vid-pct">0%</span></div>
+            <p class="help">MP4 (consigliato) o WebM, fino a 500 MB. Meglio video brevi in 720p o 1080p: si caricano prima anche sui telefoni.</p></div>
+          <div class="field"><span class="label">Immagine di copertina <span class="opt">(facoltativa)</span></span>${uploadField('image', t.poster, { name: 'poster', empty: 'Nessuna copertina: si vede il primo fotogramma del video' })}</div>
+          <label class="check"><input type="checkbox" id="published" ${t.published !== false ? 'checked' : ''}>Visibile nell’app</label>
+          <div class="row"><button class="btn" type="submit">${icon('save')}${isNew ? 'Crea il tutorial' : 'Salva le modifiche'}</button>
+            ${isNew ? '' : `<span class="spacer"></span><button class="btn danger" type="button" id="del">${icon('delete')}Elimina</button>`}</div>
+        </div>
+        <aside></aside>
+      </form>`;
+    const $f = document.getElementById('f'); watchDirty($f); bindUploads($f);
+    const drawVid = () => {
+      document.getElementById('vid-box').innerHTML = video ? `<video controls preload="metadata" src="${esc(asset(video))}#t=0.1"></video><p class="muted small">${esc(video.split('/').pop())}</p>` : `<p class="muted">${icon('smart_display')} Nessun video caricato.</p>`;
+      document.getElementById('vid-btn').textContent = video ? 'Sostituisci il video' : 'Carica il video';
+    };
+    drawVid();
+    document.getElementById('vid-file').addEventListener('change', async (e) => {
+      const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+      if (!/^video\/(mp4|webm)$/.test(file.type)) return toast('Usa un video MP4 o WebM', true);
+      if (file.size > 500 * 1024 * 1024) return toast('Il video supera i 500 MB', true);
+      const $p = document.getElementById('vid-progress'); $p.hidden = false;
+      try {
+        const r = await uploadVideo(file, (f) => { document.getElementById('vid-bar').style.width = Math.round(f * 100) + '%'; document.getElementById('vid-pct').textContent = Math.round(f * 100) + '%'; });
+        video = r.url; dirty = true; drawVid(); toast('Video caricato: ricordati di salvare');
+      } catch (er) { toast(er.message, true); }
+      finally { $p.hidden = true; }
+    });
+    $f.onsubmit = async (e) => {
+      e.preventDefault();
+      const v = { ...Object.fromEntries(new FormData($f)), video, published: document.getElementById('published').checked };
+      if (!v.title.trim()) return toast('Il titolo è obbligatorio', true);
+      if (!video) return toast('Carica il video prima di salvare', true);
+      const r = await act(e.submitter, () => (isNew ? api('POST', 'tutorials', v) : api('PUT', 'tutorials/' + encodeURIComponent(t.id), v)), isNew ? 'Tutorial creato' : 'Modifiche salvate');
+      if (r) { dirty = false; go('#/come-giocare'); }
+    };
+    document.getElementById('del')?.addEventListener('click', async (e) => {
+      if (!confirm('Eliminare questo tutorial e il suo video?')) return;
+      if (await act(e.currentTarget, () => api('DELETE', 'tutorials/' + encodeURIComponent(t.id)), 'Tutorial eliminato')) { dirty = false; go('#/come-giocare'); }
+    });
   }
 
   /* ---------------- FAQ ---------------- */
@@ -1163,8 +1352,8 @@
         <a class="btn" href="#/faq/nuova">${icon('add')}Nuova domanda</a></div>
       <div class="panel"><div class="panel-head"><h2>Domande</h2><span class="muted small">Usa le frecce per cambiare l’ordine.</span></div>
         <div class="table-wrap"><table><thead><tr><th>Domanda</th><th>Categoria</th><th>Carta</th><th>Ordine</th></tr></thead><tbody>
-        ${faq.map((f, i) => `<tr><td><a href="#/faq/${esc(f.id)}" class="title" style="text-decoration:none;color:inherit">${esc(f.q)}</a> ${f.demo || /segnaposto/i.test(f.q) ? '<span class="badge demo">Segnaposto</span>' : ''} ${f.cardId && f.showInList === false ? `<span class="badge" title="Non compare nella lista FAQ">${icon('style')}Solo sulla carta</span>` : ''}</td>
-          <td><span class="badge">${esc(f.category)}</span></td><td class="small">${f.cardId ? esc(cardById(f.cardId)?.name || '') : '<span class="muted">—</span>'}</td>
+        ${faq.map((f, i) => `<tr><td><a href="#/faq/${esc(f.id)}" class="title" style="text-decoration:none;color:inherit">${esc(f.q)}</a> ${f.demo || /segnaposto/i.test(f.q) ? '<span class="badge demo">Segnaposto</span>' : ''} ${faqCards(f).length && f.showInList === false ? `<span class="badge" title="Non compare nella lista FAQ">${icon('style')}Solo sulle carte</span>` : ''}</td>
+          <td><span class="badge">${esc(f.category)}</span></td><td class="small">${(() => { const n = faqCards(f).map((id) => cardById(id)?.name).filter(Boolean); return n.length ? esc(n.slice(0, 3).join(', ')) + (n.length > 3 ? ` <span class="muted">+${n.length - 3}</span>` : '') : '<span class="muted">—</span>'; })()}</td>
           <td><div class="row" style="flex-wrap:nowrap"><button class="btn secondary sm icon" data-move="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Sposta su">${icon('arrow_upward')}</button>
             <button class="btn secondary sm icon" data-move="${i}" data-d="1" ${i < faq.length - 1 ? '' : 'disabled'} aria-label="Sposta giù">${icon('arrow_downward')}</button>
             <a class="btn ghost sm icon" href="#/faq/${esc(f.id)}" aria-label="Modifica">${icon('edit')}</a></div></td></tr>`).join('') || '<tr><td colspan="4" class="empty">Nessuna domanda.</td></tr>'}
@@ -1198,8 +1387,10 @@
 
   function viewFaqItem($m, id) {
     const isNew = id === 'nuova';
-    const f = isNew ? { q: '', a: [], category: DATA.faqCategories[0], cardId: new URLSearchParams(location.hash.split('?')[1] || '').get('carta') || '', showInList: true, actionLabel: '', actionHref: '' } : DATA.faq.find((x) => x.id === id);
+    const fromCard = new URLSearchParams(location.hash.split('?')[1] || '').get('carta');
+    const f = isNew ? { q: '', a: [], category: DATA.faqCategories[0], cardIds: fromCard && cardById(fromCard) ? [fromCard] : [], showInList: true } : DATA.faq.find((x) => x.id === id);
     if (!f) { $m.innerHTML = `<p class="empty">Domanda non trovata. <a href="#/faq">Torna alle FAQ</a></p>`; return; }
+    let picked = faqCards(f).filter((cid) => cardById(cid));
     $m.innerHTML = `
       <a class="crumb" href="#/faq">${icon('arrow_back')}FAQ</a>
       <div class="page-head"><h1>${isNew ? 'Nuova domanda' : 'Modifica domanda'}</h1></div>
@@ -1207,16 +1398,15 @@
         <div class="field"><label for="q">Domanda</label><input id="q" name="q" type="text" maxlength="300" value="${esc(f.q)}" required></div>
         <div class="field"><label for="a">Risposta</label><textarea id="a" name="a" rows="7">${esc(f.a.join('\n\n'))}</textarea>
           <p class="help">Lascia una riga vuota per iniziare un nuovo paragrafo. Meglio paragrafi brevi, da leggere durante la partita.</p></div>
-        <div class="grid-2">
-          <div class="field"><label for="category">Categoria</label><select id="category" name="category">${DATA.faqCategories.map((c) => `<option ${c === f.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
-          <div class="field"><label for="cardId">Carta citata <span class="opt">(facoltativa)</span></label><select id="cardId" name="cardId"><option value="">Nessuna</option>
-            ${sortedCards().map((c) => `<option value="${esc(c.id)}" ${c.id === f.cardId ? 'selected' : ''}>#${pad2(c.number)} ${esc(c.name)}</option>`).join('')}</select>
-            <p class="help">La risposta compare anche quando si apre la carta nell’app.</p></div>
-        </div>
-        <fieldset class="field" id="vis" ${f.cardId ? '' : 'hidden'} style="border:0;padding:0;margin:0">
+        <div class="field" style="max-width:360px"><label for="category">Categoria</label><select id="category" name="category">${DATA.faqCategories.map((c) => `<option ${c === f.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+        <div class="field"><span class="label">Carte citate <span class="opt">(facoltative, anche più di una)</span></span>
+          <div class="card-picks" id="picks"></div>
+          <select id="add-card" aria-label="Aggiungi una carta" style="max-width:360px;margin-top:8px"></select>
+          <p class="help">La risposta compare anche quando si apre ognuna di queste carte nell’app, nel box “Dubbi su questa carta”.</p></div>
+        <fieldset class="field" id="vis" ${picked.length ? '' : 'hidden'} style="border:0;padding:0;margin:0">
           <legend class="label">Dove mostrarla</legend>
-          <label class="check"><input type="radio" name="showInList" value="true" ${f.showInList !== false ? 'checked' : ''}>Nella lista FAQ e sulla carta</label>
-          <label class="check" style="margin-top:6px"><input type="radio" name="showInList" value="false" ${f.showInList === false ? 'checked' : ''}>Solo sulla carta</label>
+          <label class="check"><input type="radio" name="showInList" value="true" ${f.showInList !== false ? 'checked' : ''}>Nella lista FAQ e sulle carte</label>
+          <label class="check" style="margin-top:6px"><input type="radio" name="showInList" value="false" ${f.showInList === false ? 'checked' : ''}>Solo sulle carte</label>
         </fieldset>
         <div class="row">
           <button class="btn" type="submit">${icon('save')}${isNew ? 'Crea la domanda' : 'Salva le modifiche'}</button>
@@ -1225,10 +1415,26 @@
         </div>
       </form>`;
     const $f = document.getElementById('f'); watchDirty($f);
-    document.getElementById('cardId').addEventListener('change', (e) => { document.getElementById('vis').hidden = !e.target.value; });
+    // Scelta di più carte: etichette rimovibili + menu per aggiungerne altre.
+    const drawPicks = () => {
+      const cards = picked.map(cardById).filter(Boolean).sort((a, b) => a.number - b.number);
+      document.getElementById('picks').innerHTML = cards.length
+        ? cards.map((c) => `<span class="card-pick"><span class="thumb" style="width:26px">${cardArt(c)}</span>#${pad2(c.number)} ${esc(c.name)}<button type="button" class="btn secondary icon sm" data-unpick="${esc(c.id)}" aria-label="Togli ${esc(c.name)}">${icon('close')}</button></span>`).join('')
+        : '<span class="muted small">Nessuna carta: la FAQ compare solo nella lista.</span>';
+      document.getElementById('add-card').innerHTML = '<option value="">+ Aggiungi una carta…</option>' +
+        sortedCards().filter((c) => !picked.includes(c.id)).map((c) => `<option value="${esc(c.id)}">#${pad2(c.number)} ${esc(c.name)}</option>`).join('');
+      document.getElementById('vis').hidden = !cards.length;
+    };
+    drawPicks();
+    document.getElementById('add-card').addEventListener('change', (e) => { if (e.target.value) { picked.push(e.target.value); dirty = true; drawPicks(); } });
+    document.getElementById('picks').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-unpick]'); if (!b) return;
+      picked = picked.filter((cid) => cid !== b.dataset.unpick); dirty = true; drawPicks();
+    });
     $f.onsubmit = async (e) => {
       e.preventDefault();
       const v = Object.fromEntries(new FormData($f));
+      v.cardIds = picked;
       v.showInList = v.showInList !== 'false';
       if (!v.q.trim() || !v.a.trim()) return toast('Domanda e risposta sono obbligatorie', true);
       const r = await act(e.submitter, () => (isNew ? api('POST', 'faq', v) : api('PUT', 'faq/' + f.id, v)), isNew ? 'Domanda creata' : 'Modifiche salvate');
@@ -1254,7 +1460,7 @@
         <h2>Testi generali</h2>
         <div class="field"><label for="welcome">Frase di benvenuto in Home</label><input id="welcome" name="welcome" type="text" maxlength="80" value="${esc(s.welcome)}"></div>
         <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label">Testi sotto le voci del menu in Home</legend>
-          ${[['ascolta', 'Guarda', 'Le carte e ascolta il dialetto'], ['scopri', 'Scopri', 'Le modalità e carte create dagli utenti'], ['crea', 'Crea', 'Le tue modalità di gioco'], ['faq', 'FAQ', 'Le risposte alle domande sul gioco']].map(([k, t, d]) =>
+          ${[['ascolta', 'Guarda', 'Le carte e ascolta il dialetto'], ['scopri', 'Scopri', 'Le modalità e carte create dagli utenti'], ['crea', 'Crea', 'Le tue modalità di gioco'], ['faq', 'FAQ', 'Le risposte alle domande sul gioco'], ['tutorial', 'Come giocare', 'I video tutorial per imparare a giocare']].map(([k, t, d]) =>
             `<label class="field" style="margin-top:6px"><span class="label" style="font-weight:700">${t}</span><input name="homeSub_${k}" type="text" style="font-weight:500" maxlength="80" value="${esc((s.homeSubs && s.homeSubs[k]) || d)}" placeholder="${esc(d)}"></label>`).join('')}
           <p class="help">Se lasci un campo vuoto si usa il testo predefinito.</p></fieldset>
         <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label">Box “Contattaci” in fondo alle FAQ</legend>
@@ -1265,6 +1471,9 @@
         <div class="field"><span class="label">Logo Busa (in fondo alla Home)</span>${uploadField('image', s.busaLogo, { name: 'busaLogo', empty: 'Nessun logo: si usa la scritta “busa” segnaposto' })}
           <p class="help">PNG con sfondo trasparente consigliato, circa 600 px di larghezza. Accettati anche JPG e WEBP.</p></div>
         <div class="field"><label for="footerText">Testo del footer</label><input id="footerText" name="footerText" type="text" maxlength="200" value="${esc(s.footerText)}"></div>
+        <div class="field"><label for="credits">Credits <span class="opt">(voce “Credits” nel footer dell’app)</span></label>
+          <textarea id="credits" name="credits" rows="4" style="font-weight:500">${esc(s.credits ?? 'Sviluppo web-app: Andrea Ruggeri\nPronuncia in dialetto: Andrea Bergonzi\nProdotta da: Busa Logistica S.r.l.')}</textarea>
+          <p class="help">Una riga per voce, nella forma “Ruolo: Nome”. Se lasci vuoto, la voce Credits non compare.</p></div>
         <div class="field"><label for="ratio">Formato delle carte</label>
           <div class="row"><select id="ratio" style="max-width:260px">${RATIOS.map(([k, l]) => `<option value="${k}" ${curRatio?.[0] === k ? 'selected' : ''}>${l}</option>`).join('')}<option value="custom" ${curRatio ? '' : 'selected'}>Personalizzato…</option></select>
             <span id="custom" ${curRatio ? 'hidden' : ''}><input type="number" id="rw" min="10" max="300" style="width:90px" placeholder="larg."> × <input type="number" id="rh" min="10" max="300" style="width:90px" placeholder="alt."> mm</span></div>

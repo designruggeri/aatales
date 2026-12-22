@@ -153,7 +153,7 @@ Sul Mac, nella cartella del progetto aggiornata, ripeti il passo 3 (pacchetto + 
 bash /opt/movat/deploy/aruba/update.sh
 ```
 
-Lo script fa un backup, installa la nuova versione e riavvia l'app. Se qualcosa non va, torna da solo alla versione precedente. Dati e impostazioni non vengono toccati.
+Lo script fa un backup, installa la nuova versione, aggiorna la configurazione di Caddy (HTTPS) e riavvia l'app. Se qualcosa non va, torna da solo alla versione precedente. Dati e impostazioni non vengono toccati.
 
 ## 10. Comandi utili (sul server)
 
@@ -172,7 +172,7 @@ Lo script fa un backup, installa la nuova versione e riavvia l'app. Se qualcosa 
 scp movat:/var/backups/movat/movat-2026-10-21.tar.gz ~/Desktop/
 ```
 
-(cambia la data con quella del backup che vuoi.) I backup contengono anche `secret.key` e le credenziali: conservali in un posto sicuro.
+(cambia la data con quella del backup che vuoi.) I backup contengono anche `secret.key` e le credenziali: conservali in un posto sicuro. I video tutorial non sono inclusi nei backup notturni (sono grandi): conservate i file originali.
 
 **IPv6 (facoltativo)**: sul server prova `curl -6 -sI https://www.google.com | head -1`. Se risponde `HTTP/2 200`, aggiungi nel DNS il record **AAAA** `movat` → `2a00:6d42:1242:1c03::153`.
 
