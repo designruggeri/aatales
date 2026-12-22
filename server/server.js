@@ -550,7 +550,7 @@ on('GET', '/api/content', (req) => publicContent(req));
 on('GET', '/api/public/rivenditori', (req) => {
   const base = baseUrl(req);
   return { __json: { updatedAt: now(), page: base ? base + '/rivenditori' : null, game: shop.publicShop(db), retailers: shop.publicRetailers(db) },
-    headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=300' } };
+    headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=60' } };
 });
 
 // Copertina inviata da un giocatore: solo JPG/PNG/WEBP veri (controllo dei primi byte), max 4 MB.

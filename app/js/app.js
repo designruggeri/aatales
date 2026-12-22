@@ -2483,15 +2483,15 @@
         <p class="page-sub">I negozi dove trovare MÖVAT!${campaign ? ' e dove preordinarlo' : ''}.</p>
         ${sh.statusLabel ? `<div class="stock-strip st-${esc(sh.status)}"><span class="ss-ic">${icon(statusIcon, 'fill')}</span>
           <span><b>${esc(sh.statusLabel)}</b>${restock && sh.status !== 'available' ? `<span>Prossimo rifornimento: ${esc(restock)}</span>` : ''}</span></div>` : ''}
-        ${campaign ? `<section class="preorder-how" aria-labelledby="ph-title">
-          <h2 id="ph-title"><span class="ph-tag">Carico extra!</span>Come preordinare MÖVAT!?</h2>
+        ${campaign ? `<details class="preorder-how">
+          <summary><span class="ph-sum"><span class="ph-tag">Carico extra!</span><span class="ph-title">Come preordinare MÖVAT!?</span></span><span class="chev">${icon('expand_more')}</span></summary>
           <ol>
             <li><span><b>Scegli uno dei rivenditori aderenti.</b> <button type="button" class="link-btn" data-only-pre>Mostra solo loro</button></span></li>
             <li><span><b>Acquista e paga il gioco</b> direttamente presso il negozio.</span></li>
             <li><span><b>Ritira la tua copia</b> non appena tornerà disponibile.</span></li>
           </ol>
           <p class="ph-date">${icon('local_shipping', 'fill')}${restock ? `Nuove copie previste indicativamente per ${esc(restock)}.` : 'Nuove copie in arrivo a breve.'}</p>
-        </section>` : ''}
+        </details>` : ''}
         <div class="chips shop-filters" role="group" aria-label="Filtra i rivenditori">
           <button type="button" class="chip" data-f="" aria-pressed="${!f.size}">Tutti i rivenditori</button>
           <button type="button" class="chip" data-f="disponibili" aria-pressed="${f.has('disponibili')}">${icon('check_circle')}Copie disponibili</button>

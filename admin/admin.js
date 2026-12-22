@@ -1418,7 +1418,16 @@
         <h2>Collegamenti per il sito Busa, i social e i QR code</h2>
         <p class="small" style="margin-top:6px">Indirizzo stabile della pagina: <a href="${esc(pubUrl)}" target="_blank" rel="noopener"><code>${esc(pubUrl)}</code></a></p>
         <p class="small" style="margin-top:6px">Dati in sola lettura per il sito (JSON, senza copie, preordini raccolti né note): <a href="/api/public/rivenditori" target="_blank" rel="noopener"><code>${esc(location.origin)}/api/public/rivenditori</code></a></p>
+        <h3 style="margin-top:16px">Box dei negozi sul sito Busa</h3>
+        <p class="small" style="margin-top:6px">Incolla questo codice nella pagina MÖVAT! del sito (in Divi: modulo <b>Codice</b> al posto dei box dei negozi). I box si aggiornano da soli con i dati di questa pagina, a ogni visita.</p>
+        <pre class="embed-code" id="embed-code">${esc(`<div data-movat-rivenditori></div>\n<script src="${location.origin}/embed/rivenditori.js" defer></script>`)}</pre>
+        <div class="row"><button type="button" class="btn secondary sm" id="embed-copy">${icon('content_copy')}Copia il codice</button>
+          <span class="muted small">Facoltativo sul &lt;div&gt;: <code>data-filtri="no"</code>, <code>data-preordine="no"</code>, <code>data-stato="no"</code>.</span></div>
       </div>`;
+    document.getElementById('embed-copy').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(document.getElementById('embed-code').textContent); toast('Codice copiato'); }
+      catch { toast('Seleziona il codice e copialo a mano', true); }
+    });
     const $f = document.getElementById('shop-form'); watchDirty($f);
     const preview = () => { const fd = new FormData($f); document.getElementById('sh-restock-preview').textContent = restockText({ month: fd.get('restockMonth'), part: fd.get('restockPart') }) || 'nessuna data'; };
     $f.addEventListener('input', preview); $f.addEventListener('change', preview);

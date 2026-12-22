@@ -84,6 +84,12 @@ Se aggiorni i file senza riavviare il server, il CMS mostra un avviso rosso “R
   - **Dati riservati, solo nel CMS:** copie residue, copie richieste per il prossimo rifornimento, preordini raccolti e note interne. Non compaiono mai nell’app né nei dati per il sito Busa.
   - **Nell’app** (pagina “Dove trovarlo”, link nel banner e nel footer della Home): indicatori colorati (verde disponibile, arancione ultime copie, grigio esaurito, neutro “non verificata” con l’invito a chiamare il negozio), “Preordini attivi” solo per i negozi che hanno confermato e solo con la campagna attiva, filtri combinabili (Tutti, Copie disponibili, Preordini attivi), la spiegazione “Come preordinare MÖVAT!?” e i pulsanti per chiamare, le indicazioni e il sito.
   - **Indirizzi per il sito Busa, i social e i QR code:** pagina `https://movat.busalogistica.it/rivenditori` (anche con un filtro: `/#/rivenditori?f=preordini`); dati in sola lettura `https://movat.busalogistica.it/api/public/rivenditori` (JSON, leggibile anche dal sito WordPress, senza dati riservati).
+  - **Box dei negozi sul sito Busa, sempre allineati all’app:** nel CMS (*Rivenditori → Collegamenti*) c’è il codice da copiare. Va incollato nella pagina MÖVAT! del sito, in Divi in un modulo **Codice** al posto dei box dei negozi:
+    ```html
+    <div data-movat-rivenditori></div>
+    <script src="https://movat.busalogistica.it/embed/rivenditori.js" defer></script>
+    ```
+    A ogni visita lo script legge i dati pubblici dalla web-app e disegna i box nello stile del sito (titoli Titan One, testi Nunito, colori MÖVAT!), con disponibilità, “Preordini attivi”, filtri e “Come preordinare MÖVAT!?” (una voce da aprire). Le modifiche fatte nel CMS si vedono sul sito entro un minuto. Opzioni sul `<div>`: `data-filtri="no"`, `data-preordine="no"`, `data-stato="no"`. Se la web-app non risponde, al posto dei box compare un avviso con il link alla pagina dei negozi.
   - Alla prima installazione l’elenco parte con gli 8 negozi della pagina MÖVAT! del sito Busa, tutti “Non verificata” e “In attesa di conferma”.
 - **Testi e impostazioni:** (compreso il **logo Busa** in fondo alla Home)
   - frase di benvenuto, testi sotto le 4 voci del menu in Home, footer, formato delle carte e informativa privacy;

@@ -318,3 +318,4 @@ td.num { font-variant-numeric: tabular-nums; text-align: right; font-weight: 700
 .panel h2 .ms { vertical-align: -3px; color: var(--green); }
 .banner-fs { border: 1.5px dashed var(--stroke); border-radius: 12px; padding: 12px 14px; margin: 0; }
 .banner-fs legend { padding: 0 6px; }
+.embed-code { margin: 10px 0; padding: 12px 14px; border-radius: 10px; background: #142312; color: #d8f5c6; font: 600 13px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
