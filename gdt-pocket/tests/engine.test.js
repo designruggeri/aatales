@@ -121,3 +121,44 @@ test('ricerca nei manuali per parole chiave', () => {
   assert.strictEqual(hits[0].page, 2);
   assert.ok(hits[0].snippet.length > 0);
 });
+
+test('mazzo di gioco composto pescando coperte da più mazzi', () => {
+  const mk = (id) => ({ id, name: `Mazzo ${id}`, cards: Array.from({ length: 8 }, (_, i) => ({ id: `${id}c${i}`, name: `${id}-${i}` })) });
+  const decks = [mk('A'), mk('B'), mk('C')];
+  const c3 = { decks, dice: [] };
+  const t = engine.createTable({ game, decks, dice: [], type: 'local' });
+  const { deck: cx } = engine.act(t, host, { type: 'buildDeck', name: 'Partita', sources: [{ deck: 'A', count: 5 }, { deck: 'B', count: 5 }, { deck: 'C', count: 5 }] }, c3);
+  assert.strictEqual(t.decks[cx].draw.length, 15);
+  for (const k of ['A', 'B', 'C']) assert.strictEqual(t.decks[k].draw.length, 3);
+  const v = engine.view(t, host);
+  assert.strictEqual(v.decks[cx].custom.size, 15);
+  assert.ok(!('origin' in v.decks[cx].custom));
+  // Si gioca come un mazzo normale
+  engine.act(t, host, { type: 'draw', deck: cx, count: 4 }, c3);
+  engine.act(t, host, { type: 'discard', deck: cx, all: true }, c3);
+  engine.act(t, host, { type: 'resetDeck', deck: cx }, c3);
+  assert.strictEqual(t.decks[cx].draw.length, 15);
+  // Ricominciare un mazzo d'origine non duplica le carte del mazzo di gioco
+  engine.act(t, host, { type: 'resetDeck', deck: 'A' }, c3);
+  assert.strictEqual(t.decks.A.draw.length, 3);
+  // Sopravvive alla sincronizzazione con il CMS
+  engine.sync(t, decks, []);
+  assert.ok(t.decks[cx]);
+  assert.throws(() => engine.act(t, host, { type: 'buildDeck', sources: [{ deck: 'A', count: 9 }] }, c3), /solo 3 carte/);
+  engine.act(t, host, { type: 'draw', deck: cx, count: 2 }, c3);
+  engine.act(t, host, { type: 'dissolveDeck', deck: cx }, c3);
+  assert.ok(!t.decks[cx]);
+  for (const d of decks) assert.deepStrictEqual([...t.decks[d.id].draw].sort(), d.cards.map((c) => c.id).sort());
+});
+
+test('nelle stanze solo il master crea i mazzi di gioco', () => {
+  const t = engine.createTable({ game, decks: ctx.decks, dice: ctx.dice, type: 'room', hostName: 'M' });
+  const p = engine.join(t, { name: 'Ada', teamName: 'Rossi' }, ctx);
+  assert.throws(() => engine.act(t, p, { type: 'buildDeck', sources: [{ deck: 'd1', count: 2 }] }, ctx), /Solo il master/);
+  const h = t.participants[0];
+  const { deck } = engine.act(t, h, { type: 'buildDeck', sources: [{ deck: 'd1', count: 4 }] }, ctx);
+  engine.act(t, p, { type: 'draw', deck, count: 1 }, ctx);
+  engine.act(t, h, { type: 'resetAll' }, ctx);
+  assert.ok(!t.decks[deck]);
+  assert.strictEqual(t.decks.d1.draw.length, 10);
+});

@@ -741,3 +741,15 @@ body.stage-on .toasts { bottom: auto; top: calc(env(safe-area-inset-top) + 62px)
 .sg-word.sm { font-size: clamp(1.5rem, 7vw, 2.2rem); padding: 1rem .8rem; }
 .sg-grid.waiting .sg-tile:not(.out) { opacity: .8; box-shadow: none; }
 .sg-timer .btn.block { margin-top: .6rem; }
+
+/* ---------- Crea mazzo di gioco ---------- */
+.bd-list { display: grid; gap: .5rem; max-height: 46vh; overflow: auto; padding-right: 2px; }
+.bd-row { display: flex; align-items: center; gap: .7rem; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.bd-row .grow { min-width: 0; }
+.bd-row b { overflow-wrap: anywhere; }
+.bd-thumb { width: 34px; flex: none; }
+.bd-thumb .card-img { width: 100%; aspect-ratio: var(--ar, .714); height: auto; object-fit: cover; border-radius: 4px; display: block; }
+.bd-step { display: flex; align-items: center; gap: 4px; flex: none; }
+.bd-step .input { width: 54px; text-align: center; font-weight: 700; padding-left: 4px; padding-right: 4px; }
+.panel-h .btn.sm { white-space: nowrap; }
+@media (max-width: 420px) { .bd-thumb { display: none; } }

@@ -102,6 +102,40 @@ function newDeckState(def, owner) {
   return { deckId: def.id, owner: owner || null, draw: shuffle(def.cards.map((c) => c.id)), discard: [], drawn: [] };
 }
 
+// ---------- Mazzi di gioco (composti al tavolo pescando da altri mazzi) ----------
+
+// Le carte finite in un mazzo di gioco non devono ricomparire nel mazzo d'origine.
+function heldBy(t, key) {
+  const out = new Set();
+  for (const cx of Object.values(t.custom || {})) for (const [c, from] of Object.entries(cx.origin)) if (from === key) out.add(c);
+  return out;
+}
+function dropHeld(t, key) {
+  const held = heldBy(t, key);
+  if (held.size) t.decks[key].draw = t.decks[key].draw.filter((c) => !held.has(c));
+}
+// Rimette le carte di un mazzo di gioco nei mazzi da cui erano state pescate.
+function dissolve(t, id) {
+  const cx = (t.custom || {})[id];
+  const st = t.decks[id];
+  const touched = new Set();
+  if (cx) {
+    delete t.custom[id];
+    for (const [c, from] of Object.entries(cx.origin)) {
+      const key = t.decks[from] ? from : t.decks[from.split('@')[0]] ? from.split('@')[0] : null;
+      if (!key || key === id) continue;
+      const o = t.decks[key];
+      if (o.draw.includes(c) || o.discard.includes(c) || o.drawn.some((d) => d.cardId === c)) continue;
+      o.draw.push(c);
+      touched.add(key);
+    }
+  }
+  for (const key of touched) shuffle(t.decks[key].draw);
+  delete t.decks[id];
+  delete t.rules.decks[id];
+  return { cx, st, touched };
+}
+
 // Allinea il tavolo alle definizioni attuali (mazzi/dadi aggiunti o tolti dal CMS).
 function sync(t, decks, dice) {
   const rules = t.rules;
@@ -128,13 +162,20 @@ function sync(t, decks, dice) {
       const [deckId, teamId] = key.split('@');
       const def = decks.find((d) => d.id === deckId);
       t.decks[key] = newDeckState(def, teamId);
+      dropHeld(t, key);
     }
   }
+  const custom = t.custom || {};
+  for (const id of Object.keys(custom)) if (t.decks[id]) wanted.add(id); else delete custom[id];
   for (const key of Object.keys(t.decks)) if (!wanted.has(key)) delete t.decks[key];
   // Carte cancellate dal CMS: toglile dalle pile.
+  const all = new Set(decks.flatMap((d) => d.cards.map((c) => c.id)));
+  for (const cx of Object.values(custom)) {
+    for (const c of Object.keys(cx.origin)) if (!all.has(c)) delete cx.origin[c];
+  }
   for (const st of Object.values(t.decks)) {
-    const def = decks.find((d) => d.id === st.deckId);
-    const ids = new Set(def.cards.map((c) => c.id));
+    const def = custom[st.deckId] ? null : decks.find((d) => d.id === st.deckId);
+    const ids = def ? new Set(def.cards.map((c) => c.id)) : new Set(Object.keys(custom[st.deckId].origin));
     st.draw = st.draw.filter((c) => ids.has(c));
     st.discard = st.discard.filter((c) => ids.has(c));
     st.drawn = st.drawn.filter((c) => ids.has(c.cardId));
@@ -196,7 +237,13 @@ function currentTurn(t) {
 
 function act(t, actor, a, ctx) {
   const { decks, dice } = ctx;
-  const deckDef = (id) => decks.find((d) => d.id === id) || fail('Mazzo non trovato');
+  const deckDef = (id) => {
+    const cx = (t.custom || {})[id];
+    if (!cx) return decks.find((d) => d.id === id) || fail('Mazzo non trovato');
+    const names = {};
+    for (const d of decks) for (const c of d.cards) names[c.id] = c.name;
+    return { id, name: cx.name, custom: true, cards: Object.keys(cx.origin).map((c) => ({ id: c, name: names[c] })) };
+  };
   const who = actor.name + (actor.teamId && t.type === 'room' ? ` (${teamName(t, actor.teamId)})` : '');
   if (t.closed) fail('La stanza è chiusa');
   if (/^grid[A-Z]/.test(a.type)) return grid.act(t, actor, a, Object.assign({ colors: COLORS, resync: () => sync(t, decks, dice) }, ctx));
@@ -273,7 +320,49 @@ function act(t, actor, a, ctx) {
       const st = canUseDeck(t, actor, a.deck);
       const def = deckDef(st.deckId);
       Object.assign(st, newDeckState(def, st.owner));
+      if (!def.custom) dropHeld(t, a.deck);
       log(t, actor, { type: 'reset', deck: a.deck, deckId: st.deckId, text: `${who} ha ricominciato “${def.name}” da capo (tutte le carte rimescolate)` });
+      return {};
+    }
+
+    case 'buildDeck': {
+      if (t.type === 'room' && !actor.isHost) fail('Solo il master può creare un mazzo di gioco');
+      const req = (Array.isArray(a.sources) ? a.sources : [])
+        .map((x) => ({ key: String(x.deck || ''), count: Math.max(0, Math.min(500, parseInt(x.count, 10) || 0)) }))
+        .filter((x) => x.count > 0);
+      if (!req.length) fail('Scegli quante carte pescare da almeno un mazzo');
+      const seen = new Set();
+      for (const x of req) {
+        const st = canUseDeck(t, actor, x.key);
+        if ((t.custom || {})[st.deckId]) fail('Non puoi pescare da un mazzo di gioco: scioglilo prima');
+        if (seen.has(st.deckId)) fail('Hai scelto due volte lo stesso mazzo');
+        seen.add(st.deckId);
+        if (st.draw.length < x.count) fail(`“${deckDef(st.deckId).name}” ha solo ${st.draw.length} carte nel mazzo (ne hai chieste ${x.count})`);
+      }
+      const name = String(a.name || '').trim().slice(0, 40) || 'Mazzo di gioco';
+      const id = uid('cx_');
+      const origin = {};
+      const parts = [];
+      for (const x of req) {
+        const st = t.decks[x.key];
+        // Carte prese coperte dalla cima del mazzo (già mescolato): nessuno le vede.
+        for (const c of st.draw.splice(0, x.count)) origin[c] = x.key;
+        parts.push(`${x.count} da “${deckDef(st.deckId).name}”${st.owner ? ` (${teamName(t, st.owner)})` : ''}`);
+      }
+      t.custom = t.custom || {};
+      t.custom[id] = { id, name, origin, parts: req.map((x) => ({ deckId: t.decks[x.key].deckId, count: x.count })), by: actor.name, at: new Date().toISOString() };
+      const firstRule = t.rules.decks[t.decks[req[0].key].deckId] || {};
+      t.rules.decks[id] = { enabled: true, scope: 'shared', visibility: req.some((x) => (t.rules.decks[t.decks[x.key].deckId] || {}).visibility === 'owner') ? 'owner' : (firstRule.visibility || 'public') };
+      t.decks[id] = { deckId: id, owner: null, draw: shuffle(Object.keys(origin)), discard: [], drawn: [] };
+      const n = Object.keys(origin).length;
+      log(t, actor, { type: 'build', deck: id, deckId: id, text: `${who} ha creato il mazzo di gioco “${name}”: ${n} carte coperte (${parts.join(', ')}), mescolate`, notify: t.type === 'room' });
+      return { deck: id };
+    }
+    case 'dissolveDeck': {
+      if (t.type === 'room' && !actor.isHost) fail('Solo il master può sciogliere un mazzo di gioco');
+      if (!(t.custom || {})[a.deck]) fail('Mazzo di gioco non trovato');
+      const { cx } = dissolve(t, a.deck);
+      log(t, actor, { type: 'reset', deck: a.deck, text: `${who} ha sciolto il mazzo di gioco “${cx.name}”: le carte sono tornate nei mazzi d'origine, rimescolate`, notify: t.type === 'room' });
       return {};
     }
 
@@ -423,6 +512,7 @@ function act(t, actor, a, ctx) {
     }
     case 'resetAll': {
       requireHost(t, actor);
+      for (const id of Object.keys(t.custom || {})) dissolve(t, id);
       for (const [k, st] of Object.entries(t.decks)) t.decks[k] = newDeckState(deckDef(st.deckId), st.owner);
       t.dice = {};
       for (const x of [...t.teams, ...t.players]) x.score = 0;
@@ -500,6 +590,7 @@ function view(t, viewer) {
       scope: r.scope,
       visibility: r.visibility,
       drawCount: st.draw.length,
+      custom: (t.custom || {})[st.deckId] ? (({ name, parts, by, at, origin }) => ({ name, parts, by, at, size: Object.keys(origin).length }))(t.custom[st.deckId]) : null,
       discard: st.discard.slice(),
       drawn: st.drawn.map((d) => (canSeeDrawn(t, viewer, st, d) ? d : { uid: d.uid, hidden: true, by: d.by, teamId: d.teamId, at: d.at })),
     };

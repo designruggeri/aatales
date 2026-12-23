@@ -252,7 +252,7 @@
           <div data-tab="grid"><div id="gridView"></div></div>
           <div data-tab="table">
             <button class="btn primary stage-back" id="stageBack" hidden>${icon('compass')} Torna all'inquadratura del tavolo</button>
-            <div class="panel" id="decksPanel"><div class="panel-h"><h2>Mazzi di carte</h2></div><div class="panel-b tight" id="decks"></div></div>
+            <div class="panel" id="decksPanel"><div class="panel-h"><h2>Mazzi di carte</h2><span class="grow"></span><button class="btn sm" id="buildDeckBtn" hidden>${icon('plus')} Crea mazzo di gioco</button></div><div class="panel-b tight" id="decks"></div></div>
             <div class="panel" id="dicePanel"><div class="panel-h"><h2>Dadi</h2><span class="spacer"></span><button class="btn sm navy" id="rollAll">${icon('dice')} Lancia tutti</button></div><div id="dice"></div></div>
           </div>
           <div data-tab="scores">
@@ -468,6 +468,65 @@
       const d = deckDefs[deckId];
       return d && d.back ? `<img class="card-img" src="${esc(d.back)}" alt="Retro" ${extra}>` : `<div class="card-img card-back-default" ${extra}></div>`;
     }
+    // Mazzi di gioco composti al tavolo: definizione «virtuale» costruita dalla vista.
+    // Il retro è quello comune ai mazzi d'origine (se diversi, quello neutro: non si
+    // deve capire da dove viene la prossima carta).
+    function syncCustomDefs() {
+      for (const id of Object.keys(deckDefs)) if (deckDefs[id].custom && !Object.values(st.decks).some((s) => s.deckId === id)) delete deckDefs[id];
+      for (const s of Object.values(st.decks)) {
+        if (!s.custom) continue;
+        const src = s.custom.parts.map((p) => deckDefs[p.deckId]).filter(Boolean);
+        const backs = [...new Set(src.map((d) => d.back || ''))];
+        const first = src[0] || {};
+        deckDefs[s.deckId] = {
+          id: s.deckId, custom: true, name: s.custom.name, total: s.custom.size,
+          back: backs.length === 1 ? backs[0] : '', ratio: first.ratio, ar: first.ar || deckAr(first.id),
+          description: `Mazzo di gioco: ${s.custom.parts.map((p) => `${p.count} da “${(deckDefs[p.deckId] || {}).name || '?'}”`).join(', ')}`,
+          cards: [],
+        };
+      }
+    }
+    const canBuildDeck = () => !isRoom() || me().isHost;
+    function buildDeckDialog() {
+      const src = visibleDeckKeys().filter((k) => !st.decks[k].custom && st.decks[k].usable);
+      if (!src.length) return toast('Non ci sono mazzi da cui pescare', 'err');
+      const m = modal({
+        title: 'Crea mazzo di gioco',
+        body: `<p class="muted small" style="margin-top:0">Scegli quante carte pescare <b>coperte</b> da ogni mazzo: formeranno un nuovo mazzo, mescolato, con cui giocare. Le carte escono dai mazzi d'origine e ci tornano quando sciogli il mazzo di gioco.</p>
+          <div class="field"><label class="f">Nome del mazzo</label><input class="input" data-name maxlength="40" value="Mazzo di gioco"></div>
+          <div class="bd-list">${src.map((k) => { const s = st.decks[k]; const d = deckDefs[s.deckId]; return `<div class="bd-row" data-k="${esc(k)}">
+            <div class="bd-thumb" style="--ar:${deckAr(s.deckId)}">${backImg(s.deckId)}</div>
+            <div class="grow"><b>${esc(d.name)}</b>${s.ownerName ? ` <span class="tag navy">${esc(s.ownerName)}</span>` : ''}<div class="muted small">${s.drawCount} carte nel mazzo</div></div>
+            <div class="bd-step"><button class="btn icon sm" data-d="-1" aria-label="Meno">−</button><input class="input sm" type="number" min="0" max="${s.drawCount}" value="0" inputmode="numeric"><button class="btn icon sm" data-d="1" aria-label="Più">+</button></div>
+          </div>`; }).join('')}</div>
+          <div class="row" style="gap:6px;margin-top:.6rem;align-items:center"><span class="muted small">Stesso numero da tutti:</span><input class="input sm" type="number" min="0" value="5" style="width:64px" data-all><button class="btn sm" data-setall>Applica</button><span class="grow"></span><b data-tot>0 carte</b></div>`,
+        footer: '<button class="btn" data-close>Annulla</button><button class="btn primary" data-ok>Crea e mescola</button>',
+      });
+      const rows = [...m.el.querySelectorAll('.bd-row')];
+      const clamp = (inp) => { const max = +inp.max; inp.value = Math.max(0, Math.min(max, parseInt(inp.value, 10) || 0)); };
+      const total = () => { const n = rows.reduce((a, r) => a + (parseInt(r.querySelector('input').value, 10) || 0), 0); m.el.querySelector('[data-tot]').textContent = `${n} ${n === 1 ? 'carta' : 'carte'}`; return n; };
+      m.el.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-d]');
+        if (b) { const inp = b.parentNode.querySelector('input'); inp.value = (parseInt(inp.value, 10) || 0) + +b.dataset.d; clamp(inp); total(); }
+        if (e.target.closest('[data-setall]')) { for (const r of rows) { const inp = r.querySelector('input'); inp.value = m.el.querySelector('[data-all]').value; clamp(inp); } total(); }
+      });
+      m.el.addEventListener('input', (e) => { if (e.target.closest('.bd-row')) total(); });
+      m.el.addEventListener('change', (e) => { const inp = e.target.closest('.bd-row input'); if (inp) { clamp(inp); total(); } });
+      m.el.querySelector('[data-ok]').addEventListener('click', async () => {
+        rows.forEach((r) => clamp(r.querySelector('input')));
+        if (!total()) return toast('Scegli quante carte pescare da almeno un mazzo', 'err');
+        const sources = rows.map((r) => ({ deck: r.dataset.k, count: parseInt(r.querySelector('input').value, 10) || 0 })).filter((x) => x.count);
+        const res = await act({ type: 'buildDeck', name: m.el.querySelector('[data-name]').value, sources });
+        if (res) { m.close(); toast('Mazzo di gioco pronto e mescolato', 'ok', 2000); if (stage) stage.showDeck(res.deck); }
+      });
+    }
+    async function dissolveDeck(key) {
+      const s = st.decks[key];
+      if (!s || !s.custom) return;
+      if (await confirmBox(`Sciogliere “${s.custom.name}”? Tutte le sue carte (anche quelle pescate e scartate) tornano nei mazzi d'origine, che vengono rimescolati.`, 'Sciogli')) act({ type: 'dissolveDeck', deck: key });
+    }
+    $('buildDeckBtn').onclick = buildDeckDialog;
+
     function visibleDeckKeys() {
       const keys = Object.keys(st.decks).filter((k) => deckDefs[st.decks[k].deckId]);
       const visible = keys.filter((k) => !isRoom() || me().isHost || st.decks[k].usable || st.decks[k].drawn.length || st.decks[k].scope === 'team');
@@ -479,6 +538,7 @@
     function renderDecks() {
       const visible = visibleDeckKeys();
       $('decksPanel').hidden = !visible.length && !game.decks.length;
+      $('buildDeckBtn').hidden = !canBuildDeck() || !visible.some((k) => !st.decks[k].custom && st.decks[k].usable);
       if (!visible.length) { $('decks').innerHTML = `<div class="empty"><span class="big">${icon('cards')}</span>Nessun mazzo per questo gioco.</div>`; return; }
       $('decks').innerHTML = visible.map((k) => {
         const s = st.decks[k];
@@ -486,6 +546,7 @@
         const can = s.usable;
         const top = s.discard[s.discard.length - 1];
         const tags = [];
+        if (s.custom) tags.push(`<span class="tag green">${icon('shuffle')} Mazzo di gioco</span>`);
         if (s.ownerName) tags.push(`<span class="tag navy">${icon('users')} ${esc(s.ownerName)}</span>`);
         if (isRoom() && s.scope === 'host') tags.push(`<span class="tag yellow">${icon('crown')} Solo master</span>`);
         if (isRoom() && s.visibility === 'owner') tags.push(`<span class="tag orange">${icon('eyeOff')} Pescate private</span>`);
@@ -503,13 +564,14 @@
             <div class="deck-ctrl">
               <h3>${esc(d.name)} ${tags.join(' ')}</h3>
               ${d.description ? `<div class="muted small">${esc(d.description)}</div>` : ''}
-              <div class="stat">${d.cards.length} carte in totale · ${s.drawCount} nel mazzo · ${s.drawn.length} pescate · ${s.discard.length} scartate</div>
+              <div class="stat">${d.custom ? d.total : d.cards.length} carte in totale · ${s.drawCount} nel mazzo · ${s.drawn.length} pescate · ${s.discard.length} scartate</div>
               ${can ? `<div class="btns">
                 <button class="btn primary" data-a="draw1">${icon('cards')} Pesca 1</button>
                 <span class="row nowrap" style="gap:4px"><input class="input sm" type="number" min="1" max="100" value="3" style="width:60px" data-n><button class="btn" data-a="drawN">Pesca</button></span>
                 <button class="btn" data-a="shuffle" title="Mescola le carte rimaste nel mazzo">${icon('shuffle')} Mescola</button>
                 <button class="btn" data-a="reshuffleDiscard" ${s.discard.length ? '' : 'disabled'} title="Rimetti gli scarti nel mazzo e mescola">${icon('recycle')} Rimescola scarti</button>
                 <button class="btn danger" data-a="resetDeck" title="Tutte le carte tornano nel mazzo, mescolate">${icon('reset')} Ricomincia</button>
+                ${s.custom && canBuildDeck() ? `<button class="btn" data-a="dissolve" title="Le carte tornano nei mazzi d'origine">${icon('recycle')} Sciogli</button>` : ''}
               </div>` : ''}
             </div>
           </div>
@@ -548,6 +610,7 @@
       if (a === 'resetDeck') { if (await confirmBox('Ricominciare il mazzo da capo? Tutte le carte (pescate e scartate) tornano nel mazzo e vengono mescolate.', 'Ricomincia')) act({ type: 'resetDeck', deck: key }); return; }
       if (a === 'discard') return act({ type: 'discard', deck: key, uid: el.dataset.uid });
       if (a === 'discardAll') return act({ type: 'discard', deck: key, all: true });
+      if (a === 'dissolve') return dissolveDeck(key);
       if (a === 'returnTop') return act({ type: 'returnToDeck', deck: key, uid: el.dataset.uid, position: 'top' });
     });
 
@@ -950,6 +1013,7 @@
     function apply(next) {
       const prev = st;
       st = next;
+      syncCustomDefs();
       const lastId = prev ? (prev.history[prev.history.length - 1] || {}).id || 0 : null;
       const fresh = lastSeen === null ? [] : st.history.filter((e) => e.id > lastSeen);
       lastSeen = (st.history[st.history.length - 1] || {}).id || 0;
@@ -982,6 +1046,7 @@
       setTab,
       deckKeys: visibleDeckKeys,
       deckAr,
+      canBuildDeck, buildDeckDialog, dissolveDeck,
       usableDice,
       canRoll: () => !isRoom() || me().isHost || st.rules.playersCanRoll,
       showInvite, createRoom, newLocalGame,

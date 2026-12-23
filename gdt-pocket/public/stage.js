@@ -503,6 +503,8 @@
         s.discard.length && { icon: 'recycle', label: 'Rimescola gli scarti nel mazzo', sub: `${s.discard.length} carte scartate`, run: () => reshuffle(t) },
         s.drawn.some((c) => !c.hidden) && { icon: 'trash', label: 'Scarta tutte le carte in mano', run: () => { delete focus[t.key]; ctx.act({ type: 'discard', deck: t.key, all: true }); } },
         { icon: 'reset', label: 'Ricomincia da capo', sub: 'Tutte le carte tornano nel mazzo, mescolate', danger: true, run: async () => { if (await confirmBox('Ricominciare il mazzo da capo? Tutte le carte (pescate e scartate) tornano nel mazzo e vengono mescolate.', 'Ricomincia')) { delete focus[t.key]; ctx.act({ type: 'resetDeck', deck: t.key }); } } },
+        ctx.canBuildDeck() && !s.custom && { icon: 'plus', label: 'Crea mazzo di gioco', sub: 'Pesca carte coperte da più mazzi e mescolale insieme', run: () => ctx.buildDeckDialog() },
+        ctx.canBuildDeck() && s.custom && { icon: 'recycle', label: 'Sciogli il mazzo di gioco', sub: 'Le carte tornano nei mazzi d\'origine', run: () => { delete focus[t.key]; ctx.dissolveDeck(t.key); } },
       ]);
       return m;
     }
@@ -628,6 +630,8 @@
       render,
       sync,
       backToStage,
+      // Porta in primo piano un mazzo (es. il mazzo di gioco appena creato).
+      showDeck(key) { tool = `deck:${key}`; store.set(`gdt.tool.${game.id}`, tool); render(); },
       destroy() {
         mq.removeEventListener('change', onMq);
         window.removeEventListener('resize', onResize);
