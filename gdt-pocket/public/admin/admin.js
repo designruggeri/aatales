@@ -274,6 +274,8 @@
           <div class="field"><label class="f">Colore (senza copertina)</label><input type="color" name="color" value="${esc(g.color || '#3f3a6e')}"></div>
           <div class="field"><label class="f">Ordine in home</label><input class="input" type="number" name="order" value="${esc(g.order ?? 0)}"></div>
         </div>
+        <div class="field"><label class="check"><input type="checkbox" name="faceUpDraw" ${g.faceUpDraw ? 'checked' : ''}> <b>Pesca a faccia in su</b></label>
+          <div class="hint">Le carte pescate non si girano: compaiono subito a faccia in su, ingrandite in primo piano. Toccandole (con conferma) si girano per vedere il retro, poi si possono rigirare o scartare. Per dare a ogni carta il suo retro, nel mazzo carica insieme <code>12.png</code> e <code>12b.png</code>: vengono abbinati in automatico.</div></div>
         <div class="row"><button class="btn primary">${icon('check')} Salva</button><span class="grow"></span>
           <button type="button" class="btn" id="dup">Duplica gioco</button><button type="button" class="btn danger" id="del">Elimina gioco</button></div>
       </form></div></div>`;
@@ -300,6 +302,7 @@
       e.preventDefault();
       const body = Object.fromEntries(new FormData(f));
       body.cover = cover;
+      body.faceUpDraw = f.querySelector('[name=faceUpDraw]').checked;
       try { await api(`/api/admin/games/${g.id}`, { method: 'PUT', body }); dirty = false; toast('Gioco salvato', 'ok'); router(); } catch (err) { toast(err.message, 'err'); }
     };
     document.getElementById('del').onclick = async () => {
@@ -466,7 +469,7 @@
           </div></div></div></div>
       <div class="panel"><div class="panel-h"><h2>Carte</h2><span class="tag" id="cardCount"></span><span class="spacer"></span><button class="btn sm" id="addWords">${icon('note')} Aggiungi parole</button><button class="btn sm" id="orientCards">${icon('orient')} Orienta le carte</button><button class="btn sm" id="sortCards">Ordina per nome</button><button class="btn sm danger" id="clearCards">Svuota</button></div>
         <div class="panel-b">
-          <div class="drop" id="cardDrop"><span class="big">${icon('upload')}</span><b>Trascina qui le immagini delle carte</b> oppure clicca per sceglierle<div class="small muted">Puoi selezionarne tante insieme (JPG, PNG, WEBP). Il nome del file diventa il nome della carta; un file chiamato <code>nome x3.jpg</code> crea 3 copie.</div></div>
+          <div class="drop" id="cardDrop"><span class="big">${icon('upload')}</span><b>Trascina qui le immagini delle carte</b> oppure clicca per sceglierle<div class="small muted">Puoi selezionarne tante insieme (JPG, PNG, WEBP). Il nome del file diventa il nome della carta; un file chiamato <code>nome x3.jpg</code> crea 3 copie. Per fronte e retro di ogni carta carica insieme <code>12.png</code> e <code>12b.png</code>: il retro viene abbinato in automatico alla carta «12».</div></div>
           <div class="items cards-grid" id="cards" style="margin-top:14px"></div>
         </div></div>`;
     const mark = () => { dirty = true; };
@@ -475,6 +478,7 @@
       document.getElementById('cardCount').textContent = `${d.cards.length} diverse · ${d.cards.reduce((s, c) => s + (Number(c.copies) || 1), 0)} totali`;
       document.getElementById('cards').innerHTML = d.cards.map((c, i) => `<div class="item" data-i="${i}">
         ${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy" data-zoom>` : `<div class="word-card" title="Carta solo testo"><span>${esc(c.name)}</span></div>`}
+        <div class="back-row">${c.backImage ? `<img class="back-thumb" src="${esc(c.backImage)}" alt="Retro" data-zoomback title="Retro della carta"><span class="grow"></span><button class="btn sm" data-backset title="Sostituisci il retro" aria-label="Sostituisci il retro">${icon('image')}</button><button class="btn sm" data-backrot title="Ruota il retro" aria-label="Ruota il retro">${icon('rotateCw')}</button><button class="btn sm danger" data-backdel title="Togli il retro" aria-label="Togli il retro">${icon('x')}</button>` : `<button class="btn sm ghost" data-backset title="Carica il retro di questa carta">${icon('upload')} Retro</button>`}</div>
         <input class="input sm" data-f="name" value="${esc(c.name)}" title="Nome della carta">
         <div class="row nowrap" style="gap:4px"><span class="small muted">Copie</span><input class="input sm" type="number" min="1" max="50" data-f="copies" value="${esc(c.copies || 1)}"></div>
         <div class="ctl"><button class="btn" data-m="-1" title="Sposta indietro" aria-label="Sposta indietro">${icon('chevronLeft')}</button>${rotBtns()}<button class="btn" data-m="1" title="Sposta avanti" aria-label="Sposta avanti">${icon('chevronRight')}</button></div>
@@ -535,6 +539,19 @@
       const i = Number(it.dataset.i);
       if (e.target.closest('[data-zoom]')) { const w = d.cards.filter((c) => c.image); return lightbox(w.map((c) => ({ src: c.image, caption: c.name })), w.indexOf(d.cards[i])); }
       if (e.target.closest('[data-del]')) { d.cards.splice(i, 1); mark(); renderCards(); return; }
+      if (e.target.closest('[data-zoomback]')) return lightbox([{ src: d.cards[i].backImage, caption: `${d.cards[i].name} — retro` }]);
+      if (e.target.closest('[data-backdel]')) { delete d.cards[i].backImage; mark(); renderCards(); return; }
+      if (e.target.closest('[data-backrot]')) {
+        const u = await rotateWithFeedback(it, d.cards[i].backImage, 90);
+        if (u) { d.cards[i].backImage = u; mark(); renderCards(); }
+        return;
+      }
+      if (e.target.closest('[data-backset]')) {
+        const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+        inp.onchange = async () => { try { d.cards[i].backImage = await upload(inp.files[0]); mark(); renderCards(); toast('Retro caricato: ricordati di salvare', 'ok'); } catch (err) { toast(err.message, 'err'); } };
+        inp.click();
+        return;
+      }
       const rot = e.target.closest('[data-rot]');
       if (rot) {
         const u = await rotateWithFeedback(it, d.cards[i].image, Number(rot.dataset.rot));
@@ -557,17 +574,33 @@
         const pm = progressModal(`Caricamento di ${files.length} carte`);
         const urls = await uploadMany(files, (n, t) => pm.set(n, t, `Caricate ${n} di ${t}`));
         pm.close();
-        files.forEach((f, i) => {
-          if (!urls[i]) return;
+        // Fronte e retro si abbinano dal nome: «12.png» è il fronte, «12b.png» (o «12 retro», «12_back») il retro.
+        const items = files.map((f, i) => {
           let name = nameOf(f);
           let copies = 1;
           const m = name.match(/^(.*?)\s*[x×]\s*(\d{1,2})$/i);
           if (m) { name = m[1].trim(); copies = Math.min(50, parseInt(m[2], 10)); }
-          d.cards.push({ name, image: urls[i], copies });
-        });
+          return { name, copies, url: urls[i] };
+        }).filter((x) => x.url);
+        const key = (n) => n.trim().toLowerCase();
+        const backRe = /^(.+?)\s*(?:b|back|retro)$/i;
+        const names = new Set(d.cards.map((c) => key(c.name)).concat(items.map((x) => key(x.name))));
+        const backs = [];
+        for (const x of items) {
+          const mb = x.name.match(backRe);
+          if (mb && names.has(key(mb[1]))) backs.push({ name: mb[1], url: x.url });
+          else d.cards.push({ name: x.name, image: x.url, copies: x.copies });
+        }
+        let paired = 0;
+        for (const b of backs) {
+          const list = d.cards.filter((c) => key(c.name) === key(b.name));
+          list.forEach((c) => { c.backImage = b.url; });
+          if (list.length) paired++;
+        }
         mark();
         renderCards();
-        toast(`${urls.filter(Boolean).length} carte aggiunte: ricordati di salvare`, 'ok');
+        const added = items.length - backs.length;
+        toast(`${added} ${added === 1 ? 'carta aggiunta' : 'carte aggiunte'}${paired ? `, ${paired} ${paired === 1 ? 'retro abbinato' : 'retri abbinati'}` : ''}: ricordati di salvare`, 'ok', 5000);
       },
     });
     const backInput = document.createElement('input'); backInput.type = 'file'; backInput.accept = 'image/*'; backInput.hidden = true; sec.appendChild(backInput);
@@ -598,7 +631,7 @@
               <label><input type="radio" name="dir" value="90" checked><span>${icon('rotateCw')} Orario</span></label>
               <label><input type="radio" name="dir" value="-90"><span>${icon('rotateCcw')} Antiorario</span></label>
             </div></div>
-          <label class="check"><input type="checkbox" id="orBack" ${d.back ? 'checked' : 'disabled'}> Anche il retro</label>
+          <label class="check"><input type="checkbox" id="orBack" ${d.back || d.cards.some((c) => c.backImage) ? 'checked' : 'disabled'}> Anche i retri</label>
 `,
         footer: '<button class="btn" data-close>Annulla</button><button class="btn primary" id="orGo">Orienta</button>',
       });
@@ -608,7 +641,7 @@
         const withBack = m.el.querySelector('#orBack').checked;
         m.close();
         const wrong = (sz) => (want === 'portrait' ? sz.w > sz.h * 1.02 : sz.h > sz.w * 1.02);
-        const urls = [...new Set(d.cards.map((c) => c.image).filter(Boolean).concat(withBack && d.back ? [d.back] : []))];
+        const urls = [...new Set(d.cards.map((c) => c.image).concat(withBack ? d.cards.map((c) => c.backImage) : []).filter(Boolean).concat(withBack && d.back ? [d.back] : []))];
         const pm = progressModal('Orientamento delle carte');
         const done = {};
         let turned = 0;
@@ -619,7 +652,7 @@
           } catch (err) { pm.log(err.message); }
         }
         pm.close();
-        d.cards.forEach((c) => { if (done[c.image]) c.image = done[c.image]; });
+        d.cards.forEach((c) => { if (done[c.image]) c.image = done[c.image]; if (withBack && done[c.backImage]) c.backImage = done[c.backImage]; });
         if (withBack && done[d.back]) { d.back = done[d.back]; document.getElementById('backPrev').style.backgroundImage = `url('${d.back}')`; }
         if (turned) mark();
         renderCards();

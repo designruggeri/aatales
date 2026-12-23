@@ -162,3 +162,16 @@ test('nelle stanze solo il master crea i mazzi di gioco', () => {
   assert.ok(!t.decks[deck]);
   assert.strictEqual(t.decks.d1.draw.length, 10);
 });
+
+test('una carta pescata si gira sul retro e si rigira', () => {
+  const t = local();
+  engine.act(t, host, { type: 'draw', deck: 'd1', count: 1 }, ctx);
+  const c = t.decks.d1.drawn[0];
+  engine.act(t, host, { type: 'flipCard', deck: 'd1', uid: c.uid, flipped: true }, ctx);
+  assert.strictEqual(engine.view(t, host).decks.d1.drawn[0].flipped, true);
+  engine.act(t, host, { type: 'flipCard', deck: 'd1', uid: c.uid }, ctx);
+  assert.strictEqual(t.decks.d1.drawn[0].flipped, false);
+  engine.act(t, host, { type: 'flipCard', deck: 'd1', uid: c.uid }, ctx);
+  engine.act(t, host, { type: 'discard', deck: 'd1', uid: c.uid }, ctx);
+  assert.deepStrictEqual(t.decks.d1.discard, [c.cardId]);
+});

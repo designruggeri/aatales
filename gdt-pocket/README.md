@@ -91,6 +91,12 @@ Se il gioco ha la griglia condivisa attiva, la partita su questo dispositivo si 
 4. Tutto si aggiorna in tempo reale su tutti i dispositivi. Le notifiche avvisano di pescate, lanci, punteggi e di chi è il turno (con vibrazione per chi deve giocare).
 5. Il master ha gli strumenti per: passare il turno, inviare **notifiche** a tutti o a una squadra, cambiare le regole della stanza, azzerare la partita, chiudere la stanza. Il master vede sempre tutte le carte.
 
+### Mazzi di gioco e carte a faccia in su
+
+- **Crea mazzo di gioco** (riquadro «Mazzi di carte», o menu del mazzo su smartphone): scegli quante carte pescare coperte da ogni mazzo; formano un nuovo mazzo mescolato. «Sciogli» rimette le carte nei mazzi d'origine. Nelle stanze lo fa solo il master.
+- **Pesca a faccia in su** (CMS → Dettagli del gioco): la carta pescata compare subito ingrandita, senza girarsi. Toccandola, dopo una conferma, si gira sul retro; si può rigirare o scartare.
+- **Retro di ogni carta**: nel mazzo carica insieme `12.png` e `12b.png` (anche `12 retro`, `12_back`): il CMS abbina il retro alla carta «12». Si può anche caricare o togliere il retro di una singola carta.
+
 ## Ricerca AI
 
 Usa le API di Claude (modello `claude-opus-5-5`, impostabile con `GDT_AI_MODEL`):

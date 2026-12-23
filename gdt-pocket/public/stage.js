@@ -37,6 +37,9 @@
     for (const d of game.dice) for (const f of d.faces) if (f.image) { const i = new Image(); i.src = f.image; }
 
     const st = () => ctx.st();
+    // «Pesca a faccia in su» (dal CMS): la carta pescata non si gira, si ingrandisce;
+    // toccandola si gira sul retro (con conferma) e si rigira.
+    const faceUp = !!game.faceUpDraw;
     const isOn = () => mq.matches && !listView && ctx.tab() === 'table';
 
     // ---------- Strumenti disponibili ----------
@@ -74,6 +77,13 @@
       if (c && !c.image) return `<div class="st-img st-word word-face ${cls}"><span>${esc(c.name)}</span></div>`;
       return c ? `<img class="st-img ${cls}" src="${esc(c.image)}" alt="${esc(c.name)}" draggable="false">` : `<div class="st-img st-back-default ${cls}"></div>`;
     }
+    // Retro della singola carta (se caricato), altrimenti quello del mazzo.
+    function backOf(cardId, deckId, cls = '') {
+      const c = cards[cardId];
+      return c && c.backImage ? `<img class="st-img ${cls}" src="${esc(c.backImage)}" alt="Retro di ${esc(c.name)}" draggable="false">` : back(deckId, cls);
+    }
+    const side = (c, deckId) => (c.flipped ? backOf(c.cardId, deckId) : face(c.cardId));
+    const canFlip = (c) => faceUp || !!(cards[c.cardId] && cards[c.cardId].backImage);
     function focusCard(t) {
       const uid = focus[t.key];
       const c = uid && t.s.drawn.find((x) => x.uid === uid && !x.hidden);
@@ -96,7 +106,7 @@
       const f = focusCard(t);
       const can = s.usable;
       const hint = f
-        ? `<b>${esc(cards[f.cardId] ? cards[f.cardId].name : 'Carta')}</b><span>Tocca la carta per scartarla</span>`
+        ? `<b>${esc(cards[f.cardId] ? cards[f.cardId].name : 'Carta')}${f.flipped ? ' · retro' : ''}</b><span>${faceUp ? (f.flipped ? 'Tocca la carta per rigirarla' : 'Tocca la carta per girarla sul retro') : 'Tocca la carta per scartarla'}</span>`
         : !can ? `<span>${icon('ban')} Non puoi usare questo mazzo</span>`
           : s.drawCount ? '<span>Tocca il mazzo per pescare</span>'
             : `<span>Il mazzo è finito</span>`;
@@ -105,11 +115,11 @@
             ${s.drawCount
     ? `<div class="st-pile ${s.drawCount > 1 ? 'many' : ''} ${s.drawCount > 6 ? 'lots' : ''}" ${can ? 'data-st="draw"' : ''} role="button" aria-label="Pesca una carta">${back(s.deckId)}<span class="st-cnt">${s.drawCount}</span></div>`
     : `<div class="st-slot">${icon('cards')}<span>Mazzo vuoto</span>${can && s.discard.length ? `<button class="btn sm primary" data-st="reshuffle">${icon('recycle')} Rimescola gli scarti</button>` : ''}</div>`}
-            ${f ? `<div class="st-focus" ${can ? 'data-st="discardFocus"' : ''} role="button" aria-label="Scarta la carta" style="${revealing === t.key ? 'visibility:hidden' : ''}">${face(f.cardId)}</div>` : ''}
+            ${f ? `<div class="st-focus" ${can ? `data-st="${faceUp ? 'flipFocus' : 'discardFocus'}"` : ''} role="button" aria-label="${faceUp ? 'Gira la carta' : 'Scarta la carta'}" style="${revealing === t.key ? 'visibility:hidden' : ''}">${side(f, s.deckId)}</div>` : ''}
           </div>
         </div>
         <div class="st-hint">${hint}</div>
-        <div class="st-cardacts">${f && can ? `<button class="btn sm" data-st="keep">${icon('chevronLeft')} Tieni in mano</button><button class="btn sm" data-st="toTop">${icon('toTop')} Rimetti</button><button class="btn sm icon" data-st="rotate" aria-label="Ruota la carta" title="Ruota la carta">${icon('rotateCw')}</button><button class="btn sm icon" data-st="zoom" aria-label="Ingrandisci">${icon('search')}</button>` : f ? `<button class="btn sm icon" data-st="rotate" aria-label="Ruota la carta">${icon('rotateCw')}</button>` : ''}</div>`;
+        <div class="st-cardacts">${f && can ? `${faceUp ? `<button class="btn sm primary" data-st="discardFocus">${icon('trash')} Scarta</button>` : ''}${!faceUp && canFlip(f) ? `<button class="btn sm" data-st="flipFocus">${icon('recycle')} ${f.flipped ? 'Rigira' : 'Gira'}</button>` : ''}<button class="btn sm" data-st="keep">${icon('chevronLeft')} ${faceUp ? 'In mano' : 'Tieni in mano'}</button><button class="btn sm" data-st="toTop">${icon('toTop')} Rimetti</button><button class="btn sm icon" data-st="rotate" aria-label="Ruota la carta" title="Ruota la carta">${icon('rotateCw')}</button><button class="btn sm icon" data-st="zoom" aria-label="Ingrandisci">${icon('search')}</button>` : f ? `<button class="btn sm icon" data-st="rotate" aria-label="Ruota la carta">${icon('rotateCw')}</button>` : ''}</div>`;
     }
     function carousel(name, items, emptyHtml) {
       if (!items.length) return `<div class="st-area"><div class="st-slot">${emptyHtml}</div></div>`;
@@ -123,7 +133,7 @@
     }
     function deckHand(t) {
       const list = t.s.drawn.slice().reverse();
-      return `${carousel(`hand:${t.key}`, list.map((c) => `<div class="st-snapitem"><div class="st-card ${c.hidden ? 'hidden' : ''}" data-rk="u:${esc(c.uid)}" ${c.hidden ? '' : `data-st="focusCard" data-uid="${esc(c.uid)}"`}>${c.hidden ? back(t.s.deckId) : face(c.cardId)}</div>
+      return `${carousel(`hand:${t.key}`, list.map((c) => `<div class="st-snapitem"><div class="st-card ${c.hidden ? 'hidden' : ''}" data-rk="u:${esc(c.uid)}" ${c.hidden ? '' : `data-st="focusCard" data-uid="${esc(c.uid)}"`}>${c.hidden ? back(t.s.deckId) : side(c, t.s.deckId)}</div>
           <div class="st-by">${esc(c.by)} · ${fmtTime(c.at).slice(0, 5)}${focus[t.key] === c.uid ? ` · <b>in primo piano</b>` : ''}</div></div>`), `${icon('cards')}<span>Nessuna carta pescata</span>`)}
         <div class="st-hint" data-snaphint="hand:${esc(t.key)}">${list.length ? '' : '<span>Le carte che tieni in mano restano qui</span>'}</div>
         <div class="st-cardacts">${list.length ? `<button class="btn sm icon" data-st="rotateShown" data-snapname="hand:${esc(t.key)}" aria-label="Ruota la carta" title="Ruota la carta">${icon('rotateCw')}</button>` : ''}${t.s.usable && list.some((c) => !c.hidden) ? `<button class="btn sm" data-st="discardShown">${icon('trash')} Scarta questa</button><button class="btn sm" data-st="discardAll">${icon('trash')} Scarta tutte</button>` : ''}</div>`;
@@ -327,7 +337,10 @@
     }
     async function drawCard(t) {
       if (busy) return;
-      if (focusCard(t)) return discardFocus(t);
+      if (focusCard(t)) {
+        if (!faceUp) return discardFocus(t);
+        delete focus[t.key]; // a faccia in su la carta precedente resta in mano
+      }
       busy = true;
       const pile = el.querySelector('.st-pile');
       const from = pile && pile.getBoundingClientRect();
@@ -347,7 +360,7 @@
         const fly = document.createElement('div');
         fly.className = 'st-fly';
         Object.assign(fly.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px` });
-        fly.innerHTML = `<div class="st-flip"><div class="st-fb">${back(s.deckId)}</div><div class="st-ff">${face(got.cardId)}</div></div>`;
+        fly.innerHTML = faceUp ? `<div class="st-flip">${face(got.cardId)}</div>` : `<div class="st-flip"><div class="st-fb">${back(s.deckId)}</div><div class="st-ff">${face(got.cardId)}</div></div>`;
         document.body.appendChild(fly);
         const dx = from.left - to.left;
         const dy = from.top - to.top;
@@ -359,7 +372,9 @@
           { transform: 'translate(0, -6px) scale(1.03)', offset: 0.8 },
           { transform: 'none' },
         ], { duration: 680, easing: 'cubic-bezier(.2,.75,.25,1)' });
-        const a2 = fly.firstElementChild.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(0deg)', offset: 0.15 }, { transform: 'rotateY(180deg)' }], { duration: 680, easing: 'ease-in-out', fill: 'forwards' });
+        const a2 = faceUp
+          ? fly.animate([{ opacity: 0.6 }, { opacity: 1, offset: 0.3 }, { opacity: 1 }], { duration: 680 })
+          : fly.firstElementChild.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(0deg)', offset: 0.15 }, { transform: 'rotateY(180deg)' }], { duration: 680, easing: 'ease-in-out', fill: 'forwards' });
         await Promise.all([a1.finished, a2.finished]).catch(() => {});
         target.style.visibility = '';
         fly.remove();
@@ -384,6 +399,19 @@
       busy = false;
       render();
       bump(2);
+    }
+    async function flipFocus(t) {
+      const f = focusCard(t);
+      if (!f || busy) return;
+      if (!f.flipped && !(await confirmBox('Girare la carta per vederne il retro?', 'Gira', false))) return;
+      busy = true;
+      await animateOut('.st-focus', [{ transform: 'none' }, { transform: 'scaleX(0)' }], 170);
+      const r = await ctx.act({ type: 'flipCard', deck: t.key, uid: f.uid, flipped: !f.flipped });
+      busy = false;
+      render(true);
+      const n = el.querySelector('.st-focus');
+      if (n && !reduced()) n.animate([{ transform: 'scaleX(0)' }, { transform: 'none' }], { duration: 190, easing: 'ease-out' });
+      if (r && navigator.vibrate) navigator.vibrate(10);
     }
     async function keepFocus(t) {
       const f = focusCard(t);
@@ -558,6 +586,7 @@
       if (!t) return;
       if (a === 'draw') return drawCard(t);
       if (a === 'discardFocus') return discardFocus(t);
+      if (a === 'flipFocus') return flipFocus(t);
       if (a === 'keep') return keepFocus(t);
       if (a === 'toTop') return topFocus(t);
       if (a === 'rotate') { const f = focusCard(t); if (f) rotate(`u:${f.uid}`); return; }
@@ -568,7 +597,14 @@
         if (box) rotate(box.dataset.rk);
         return;
       }
-      if (a === 'zoom') { const f = focusCard(t); if (f) lightbox([{ src: cards[f.cardId].image, text: cards[f.cardId].name, caption: cards[f.cardId].name }]); return; }
+      if (a === 'zoom') {
+        const f = focusCard(t);
+        if (!f) return;
+        const c = cards[f.cardId];
+        const bsrc = c.backImage || (deckDefs[t.s.deckId] || {}).back;
+        lightbox([f.flipped && bsrc ? { src: bsrc, caption: `${c.name} — retro` } : { src: c.image, text: c.name, caption: c.name }]);
+        return;
+      }
       if (a === 'zoomDisc') {
         const list2 = t.s.discard.slice().reverse();
         lightbox(list2.map((id, i) => ({ src: cards[id].image, text: cards[id].name, caption: `${cards[id].name} — ${i === 0 ? "l'ultima scartata" : `scarto ${i + 1} di ${list2.length}`}` })), Number(b.dataset.i));

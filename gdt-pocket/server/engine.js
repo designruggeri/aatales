@@ -300,6 +300,18 @@ function act(t, actor, a, ctx) {
       log(t, actor, { type: 'return', deck: a.deck, deckId: st.deckId, text: `${who} ha rimesso una carta ${a.position === 'bottom' ? 'in fondo' : 'in cima'} a “${def.name}”` });
       return {};
     }
+    case 'flipCard': {
+      // Gira una carta pescata per vederne il retro (e la rigira).
+      const st = canUseDeck(t, actor, a.deck);
+      const c = st.drawn.find((d) => d.uid === a.uid) || fail('Carta non trovata');
+      if (!canSeeDrawn(t, actor, st, c)) fail('Non puoi girare questa carta');
+      c.flipped = a.flipped === undefined ? !c.flipped : !!a.flipped;
+      const def = deckDef(st.deckId);
+      const name = (def.cards.find((x) => x.id === c.cardId) || {}).name;
+      const r = t.rules.decks[st.deckId] || {};
+      log(t, actor, { type: 'flip', deck: a.deck, deckId: st.deckId, text: `${who} ha girato ${c.flipped ? 'sul retro' : 'sul fronte'} ${name ? `“${name}”` : 'una carta'}`, publicText: t.type === 'room' && r.visibility === 'owner' ? `${who} ha girato una carta` : null, visibleTo: t.type === 'room' && r.visibility === 'owner' ? (actor.teamId || '__host') : null });
+      return { flipped: c.flipped };
+    }
     case 'shuffle': {
       const st = canUseDeck(t, actor, a.deck);
       shuffle(st.draw);

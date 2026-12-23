@@ -90,3 +90,9 @@ textarea.mono-text { font-family: var(--mono); font-size: .85rem; line-height: 1
 .ratio-info .skel-line { width: 10em; }
 /* Carte solo testo (parole) */
 .word-card { width: 100%; aspect-ratio: var(--ar, 5/7); border-radius: 6px; background: var(--yellow-soft); border: 1.5px solid var(--yellow); display: grid; place-items: center; padding: 6px; text-align: center; font-weight: 700; overflow-wrap: anywhere; }
+
+/* Retro della singola carta */
+.item .back-row { display: flex; align-items: center; gap: 4px; min-height: 30px; }
+.item .back-row .btn { padding: .15rem .3rem; font-size: .72rem; }
+.item .back-row .btn.ghost { width: 100%; justify-content: center; border: 1px dashed var(--line); }
+.item img.back-thumb { width: 26px; height: 30px; aspect-ratio: auto; object-fit: cover; border-radius: 3px; flex: none; }

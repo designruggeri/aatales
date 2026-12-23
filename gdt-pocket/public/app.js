@@ -527,6 +527,23 @@
     }
     $('buildDeckBtn').onclick = buildDeckDialog;
 
+    // Lato visibile di una carta pescata: fronte, oppure retro se è stata girata.
+    function drawnImg(c, deckId, extra = '') {
+      if (!c.flipped) return cardImg(c.cardId, extra);
+      const x = cards[c.cardId];
+      return x && x.backImage ? `<img class="card-img" src="${esc(x.backImage)}" alt="Retro di ${esc(x.name)}" ${extra}>` : backImg(deckId, extra);
+    }
+    const canFlip = (c) => !!game.faceUpDraw || !!(cards[c.cardId] && cards[c.cardId].backImage);
+    function drawnSlide(c, deckId) {
+      const x = cards[c.cardId];
+      const b = x.backImage || (deckDefs[deckId] || {}).back;
+      return c.flipped && b ? { src: b, caption: `${x.name} (retro) — pescata da ${c.by} alle ${fmtTime(c.at)}` } : { src: x.image, text: x.name, caption: `${x.name} — pescata da ${c.by} alle ${fmtTime(c.at)}` };
+    }
+    async function flipDrawn(key, c) {
+      if (!c.flipped && !(await confirmBox('Girare la carta per vederne il retro?', 'Gira', false))) return;
+      act({ type: 'flipCard', deck: key, uid: c.uid, flipped: !c.flipped });
+    }
+
     function visibleDeckKeys() {
       const keys = Object.keys(st.decks).filter((k) => deckDefs[st.decks[k].deckId]);
       const visible = keys.filter((k) => !isRoom() || me().isHost || st.decks[k].usable || st.decks[k].drawn.length || st.decks[k].scope === 'team');
@@ -578,9 +595,9 @@
           ${s.drawn.length ? `<div class="drawn">
             <div class="drawn-h">Carte pescate (${s.drawn.length})<span class="grow"></span>${can && s.drawn.some((x) => !x.hidden) ? `<button class="btn sm" data-a="discardAll">${icon('trash')} Scarta tutte</button>` : ''}</div>
             <div class="drawn-list">${s.drawn.map((c) => `<div class="drawn-card">
-              ${c.hidden ? backImg(s.deckId) : cardImg(c.cardId, `data-zoom="${esc(c.uid)}"`)}
+              ${c.hidden ? backImg(s.deckId) : drawnImg(c, s.deckId, `data-zoom="${esc(c.uid)}"`)}
               <div class="who" title="${esc(c.by)} · ${fmtTime(c.at)}">${esc(c.by)} · ${fmtTime(c.at).slice(0, 5)}</div>
-              ${can && !c.hidden ? `<div class="acts"><button class="btn" data-a="discard" data-uid="${esc(c.uid)}" title="Scarta">Scarta</button><button class="btn" data-a="returnTop" data-uid="${esc(c.uid)}" title="Rimetti in cima al mazzo" aria-label="Rimetti in cima al mazzo">${icon('toTop')}</button></div>` : ''}
+              ${can && !c.hidden ? `<div class="acts"><button class="btn" data-a="discard" data-uid="${esc(c.uid)}" title="Scarta">Scarta</button>${canFlip(c) ? `<button class="btn" data-a="flip" data-uid="${esc(c.uid)}" title="${c.flipped ? 'Rigira sul fronte' : 'Gira sul retro'}">${c.flipped ? 'Rigira' : 'Gira'}</button>` : ''}<button class="btn" data-a="returnTop" data-uid="${esc(c.uid)}" title="Rimetti in cima al mazzo" aria-label="Rimetti in cima al mazzo">${icon('toTop')}</button></div>` : ''}
             </div>`).join('')}</div>
           </div>` : ''}
         </div>`;
@@ -594,7 +611,7 @@
       const s = st.decks[key];
       if (el.dataset.zoom) {
         const vis = s.drawn.filter((x) => !x.hidden);
-        lightbox(vis.map((x) => ({ src: cards[x.cardId].image, text: cards[x.cardId].name, caption: `${cards[x.cardId].name} — pescata da ${x.by} alle ${fmtTime(x.at)}` })), vis.findIndex((x) => x.uid === el.dataset.zoom));
+        lightbox(vis.map((x) => drawnSlide(x, s.deckId)), vis.findIndex((x) => x.uid === el.dataset.zoom));
         return;
       }
       const a = el.dataset.a;
@@ -611,6 +628,7 @@
       if (a === 'discard') return act({ type: 'discard', deck: key, uid: el.dataset.uid });
       if (a === 'discardAll') return act({ type: 'discard', deck: key, all: true });
       if (a === 'dissolve') return dissolveDeck(key);
+      if (a === 'flip') { const c = s.drawn.find((x) => x.uid === el.dataset.uid); if (c) flipDrawn(key, c); return; }
       if (a === 'returnTop') return act({ type: 'returnToDeck', deck: key, uid: el.dataset.uid, position: 'top' });
     });
 

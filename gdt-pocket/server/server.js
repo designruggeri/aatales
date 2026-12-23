@@ -171,6 +171,7 @@ function gameFull(g) {
     materials: g.materials || [],
     materialsNote: g.materialsNote || '',
     showMaterials: g.showMaterials !== false,
+    faceUpDraw: !!g.faceUpDraw,
     sharedGrid: engine.gridConfig(g),
     decks: gameDecks(g.id),
     dice: gameDice(g.id),
@@ -224,7 +225,7 @@ function collectUploads() {
   const used = new Set();
   const add = (u) => { if (u && u.startsWith('/uploads/')) used.add(u.slice(9)); };
   for (const g of db.games) add(g.cover);
-  for (const d of db.decks) { add(d.back); d.cards.forEach((c) => add(c.image)); }
+  for (const d of db.decks) { add(d.back); d.cards.forEach((c) => { add(c.image); add(c.backImage); }); }
   for (const d of db.dice) d.faces.forEach((f) => add(f.image));
   for (const m of db.manuals) m.files.forEach((f) => add(f.url));
   return used;
@@ -262,6 +263,8 @@ function cleanGame(b, g = {}) {
   }
   if ('materialsNote' in b) out.materialsNote = str(b.materialsNote, 600);
   if ('showMaterials' in b) out.showMaterials = b.showMaterials !== false;
+  // Pesca a faccia in su: la carta non si gira, si ingrandisce; il retro si vede a comando
+  if ('faceUpDraw' in b) out.faceUpDraw = b.faceUpDraw === true || b.faceUpDraw === 'on' || b.faceUpDraw === 'true';
   // Griglia condivisa: modalità attivabile per singolo gioco
   if ('sharedGrid' in b && b.sharedGrid && typeof b.sharedGrid === 'object') {
     const x = b.sharedGrid;
@@ -289,16 +292,17 @@ function cleanCards(list, prev = []) {
     id: c.id && prev.some((p) => p.id === c.id) ? c.id : store.id('c_'),
     name: str(c.name, 100) || `Carta ${i + 1}`,
     image: url(c.image),
+    backImage: url(c.backImage),
     copies: Math.max(1, Math.min(50, parseInt(c.copies, 10) || 1)),
     text: !url(c.image) && !!str(c.name, 100),
-  })).filter((c) => c.image || c.text).map(({ text, ...c }) => c);
+  })).filter((c) => c.image || c.text).map(({ text, ...c }) => { if (!c.backImage) delete c.backImage; return c; });
 }
 
 // Le copie multiple diventano carte distinte nel mazzo giocabile.
 function expandDeck(d) {
   const cards = [];
   for (const c of d.cards) {
-    for (let i = 0; i < (c.copies || 1); i++) cards.push({ id: i ? `${c.id}~${i}` : c.id, name: c.name, image: c.image, base: c.id });
+    for (let i = 0; i < (c.copies || 1); i++) cards.push({ id: i ? `${c.id}~${i}` : c.id, name: c.name, image: c.image, backImage: c.backImage || '', base: c.id });
   }
   return Object.assign({}, d, { cards });
 }
