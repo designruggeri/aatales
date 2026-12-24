@@ -91,6 +91,10 @@ Se il gioco ha la griglia condivisa attiva, la partita su questo dispositivo si 
 4. Tutto si aggiorna in tempo reale su tutti i dispositivi. Le notifiche avvisano di pescate, lanci, punteggi e di chi è il turno (con vibrazione per chi deve giocare).
 5. Il master ha gli strumenti per: passare il turno, inviare **notifiche** a tutti o a una squadra, cambiare le regole della stanza, azzerare la partita, chiudere la stanza. Il master vede sempre tutte le carte.
 
+### Inquadratura del tavolo
+
+Durante la partita il tavolo si vede in primo piano su ogni dispositivo. Sullo smartphone una posizione alla volta (in mano · mazzo · scarti, si scorre); su tablet e computer tutte insieme: in orizzontale su tre colonne, in verticale il mazzo grande sopra e mano/scarti sotto. Dal menu della partita si passa alla «Vista elenco» classica.
+
 ### Mazzi di gioco e carte a faccia in su
 
 - **Crea mazzo di gioco** (riquadro «Mazzi di carte», o menu del mazzo su smartphone): scegli quante carte pescare coperte da ogni mazzo; formano un nuovo mazzo mescolato. «Sciogli» rimette le carte nei mazzi d'origine. Nelle stanze lo fa solo il master.

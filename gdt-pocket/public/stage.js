@@ -40,7 +40,9 @@
     // «Pesca a faccia in su» (dal CMS): la carta pescata non si gira, si ingrandisce;
     // toccandola si gira sul retro (con conferma) e si rigira.
     const isFaceUp = (deckId) => !!(deckDefs[deckId] || {}).faceUp;
-    const isOn = () => mq.matches && !listView && ctx.tab() === 'table';
+    // L'inquadratura del tavolo vale su ogni dispositivo: sugli schermi piccoli una
+    // posizione alla volta (si scorre), su tablet e computer tutte insieme.
+    const isOn = () => !listView && ctx.tab() === 'table';
 
     // ---------- Strumenti disponibili ----------
     function tools() {
@@ -190,6 +192,13 @@
     }
 
     // ---------- Barra inferiore ----------
+    // Titolo della posizione: si vede solo quando le posizioni sono affiancate.
+    function spotLabel(t, sp) {
+      const s = t.s;
+      const txt = { hand: s && `In mano <b>${s.drawn.length}</b>`, main: t.kind === 'deck' ? `Mazzo <b>${s.drawCount}</b>` : t.kind === 'die' ? 'Dado' : '', discard: s && `Scarti <b>${s.discard.length}</b>`, rolls: 'Lanci precedenti' }[sp];
+      const menu = sp === 'main' && t.kind === 'deck' && s.usable ? `<button class="st-ic st-labelmenu" data-st="deckMenu" aria-label="Altre azioni del mazzo" title="Altre azioni del mazzo">${icon('sliders')}</button>` : '';
+      return txt ? `<div class="st-spotlabel">${txt}${menu}</div>` : '';
+    }
     function bar(t) {
       if (t.kind === 'deck') {
         const s = t.s;
@@ -247,11 +256,11 @@
       const scrollTools = el.querySelector('.st-tools') ? el.querySelector('.st-tools').scrollLeft : 0;
       el.innerHTML = `${head()}${chips}
         <div class="st-view" style="--ar:${ratio}">
-          <div class="st-track ${spots.length === 1 ? 'single' : ''}" style="--i:${idx};--n:${spots.length}">
-            ${spots.map((sp, i) => `<section class="st-spot st-${sp} ${i === idx ? 'on' : ''}" data-spotidx="${i}">${content[sp](t)}</section>`).join('')}
+          <div class="st-track n${spots.length} ${spots.length === 1 ? 'single' : ''}" style="--i:${idx};--n:${spots.length}">
+            ${spots.map((sp, i) => `<section class="st-spot st-${sp} ${i === idx ? 'on' : ''}" data-spotidx="${i}">${spotLabel(t, sp)}${content[sp](t)}</section>`).join('')}
           </div>
         </div>
-        <div class="st-bar">${bar(t)}</div>`;
+        <div class="st-bar st-bar-${t.kind}">${bar(t)}</div>`;
       const tl = el.querySelector('.st-tools');
       if (tl) {
         tl.scrollLeft = scrollTools;
@@ -578,7 +587,7 @@
       if (sp && t) { setSpot(t, Number(sp.dataset.spot)); return; }
       // Toccare una posizione "di fianco" sposta la vista su quella.
       const spotEl = e.target.closest('.st-spot');
-      if (spotEl && t && !spotEl.classList.contains('on')) { setSpot(t, Number(spotEl.dataset.spotidx)); return; }
+      if (spotEl && t && mq.matches && !spotEl.classList.contains('on')) { setSpot(t, Number(spotEl.dataset.spotidx)); return; }
       const b = e.target.closest('[data-st]');
       if (!b) return;
       const a = b.dataset.st;
@@ -656,7 +665,7 @@
         if (on) render();
       }
       const back2 = document.getElementById('stageBack');
-      if (back2) back2.hidden = !(mq.matches && listView && ctx.tab() === 'table');
+      if (back2) back2.hidden = !(listView && ctx.tab() === 'table');
     }
     function backToStage() { listView = false; store.set('gdt.listView', null); sync(); }
     const onMq = () => sync();
