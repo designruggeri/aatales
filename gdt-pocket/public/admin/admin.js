@@ -230,9 +230,11 @@
 
   // ---------- Gioco ----------
   async function gameScreen(c, id, section, sub) {
+    if (section === 'grid') section = 'modules'; // vecchio indirizzo della griglia condivisa
     let g;
     try { g = await api(`/api/admin/games/${id}`); } catch (e) { c.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-    const tabs = [['details', 'Dettagli'], ['materials', `Componenti (${(g.materials || []).length})`], ['decks', `Mazzi (${g.decks.length})`], ['dice', `Dadi (${g.dice.length})`], ['manuals', `Manuali (${g.manuals.length})`], ['grid', `Griglia condivisa${g.sharedGrid && g.sharedGrid.enabled ? ' · attiva' : ''}`], ['rules', 'Regole stanze'], ['rooms', `Stanze (${g.rooms.length})`]];
+    const modsOn = MODULES.filter((m) => (g[m.id] || {}).enabled).length;
+    const tabs = [['details', 'Dettagli'], ['materials', `Componenti (${(g.materials || []).length})`], ['decks', `Mazzi (${g.decks.length})`], ['dice', `Dadi (${g.dice.length})`], ['manuals', `Manuali (${g.manuals.length})`], ['modules', `Moduli${modsOn ? ` (${modsOn} ${modsOn === 1 ? 'attivo' : 'attivi'})` : ''}`], ['rules', 'Regole stanze'], ['rooms', `Stanze (${g.rooms.length})`]];
     c.innerHTML = `
       <section class="game-head">
         <div class="thumb" style="${g.cover ? `background-image:url('${esc(g.cover)}')` : `background:${esc(g.color || colorFor(g.name))}`}"></div>
@@ -248,7 +250,7 @@
     if (section === 'dice') return sub ? diceEditor(sec, g, sub) : diceSection(sec, g);
     if (section === 'manuals') return manualsSection(sec, g);
     if (section === 'rules') return rulesSection(sec, g);
-    if (section === 'grid') return gridSection(sec, g);
+    if (section === 'modules' || section === 'grid') return modulesSection(sec, g);
     if (section === 'rooms') return roomsSection(sec, g);
   }
 
@@ -315,39 +317,118 @@
     };
   }
 
-  // ---------- Griglia condivisa ----------
-  // Un solo smartphone passato tra i giocatori per giochi di disegno e deduzione.
-  function gridSection(sec, g) {
-    const c = Object.assign({ enabled: false, deckId: '', rounds: 4, seconds: 120 }, g.sharedGrid || {});
-    const norm = (x) => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase();
-    const distinct = (d) => new Set(d.cards.map((x) => norm(x.name)).filter(Boolean)).size;
-    sec.innerHTML = `<div class="panel"><div class="panel-h"><h2>Griglia condivisa</h2><span class="spacer"></span><button class="btn primary" id="sgSave">${icon('check')} Salva</button></div>
-      <div class="panel-b">
-        <p class="muted" style="margin-top:0">Per giochi di disegno e deduzione con un solo smartphone passato di mano. L'app pesca una parola segreta per ogni giocatore, avvia il timer di disegno (i disegni si fanno sulle plance fisiche), mescola le parole disegnate con altrettante esche dello stesso mazzo e gestisce turni ed eliminazioni: esca <b>+1</b>, parola disegnata <b>−2</b>. Le squadre sono due.</p>
-        <p class="muted">Funziona in due modi: con la <b>partita su questo dispositivo</b> il telefono passa di mano; in una <b>stanza multigiocatore</b> ogni giocatore usa il proprio telefono (entra con il codice o il QR scegliendo la squadra), legge lì la sua parola ed elimina dalla griglia quando tocca alla sua squadra. Il master avvia la partita.</p>
-        <label class="check" style="margin-bottom:1rem"><input type="checkbox" id="sgOn" ${c.enabled ? 'checked' : ''}> <b>Attiva la griglia condivisa per questo gioco</b></label>
+  // ---------- Moduli ----------
+  // Modalità di gioco aggiuntive, attivabili per singolo gioco. Ognuna ha un titolo con
+  // la casella per attivarla e, dentro, le sue impostazioni. Per aggiungere un modulo:
+  // una voce in MODULES (qui) e in server/modules.js, con le risorse che occupa (claims):
+  // due moduli attivi non possono usare la stessa risorsa.
+  const normWord = (x) => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const distinctWords = (d) => new Set(d.cards.map((x) => normWord(x.name)).filter(Boolean)).size;
+  const MODULES = [
+    {
+      id: 'sharedGrid',
+      name: 'Griglia condivisa',
+      icon: 'users',
+      summary: 'Disegno e deduzione: parole segrete, timer, griglia con esche, due squadre',
+      defaults: { enabled: false, deckId: '', rounds: 4, seconds: 120 },
+      claims: (c) => [`deck:${c.deckId}`, 'tab:grid'],
+      body: (c, g) => `
+        <p class="muted" style="margin-top:0">Per giochi di disegno e deduzione. L'app pesca una parola segreta per ogni giocatore, avvia il timer di disegno (i disegni si fanno sulle plance fisiche), mescola le parole disegnate con altrettante esche dello stesso mazzo e gestisce turni ed eliminazioni: esca <b>+1</b>, parola disegnata <b>−2</b>. Le squadre sono due.</p>
+        <p class="muted">Funziona con la <b>partita su questo dispositivo</b> (il telefono passa di mano) e nelle <b>stanze multigiocatore</b> (ognuno legge la sua parola sul proprio telefono; il master avvia la partita). Nell'app compare come scheda <b>Griglia</b>.</p>
         <div class="form-grid">
-          <div class="field"><label class="f">Mazzo delle parole</label><select class="input" id="sgDeck">${g.decks.map((d) => `<option value="${esc(d.id)}" ${d.id === (c.deckId || (g.decks[0] && g.decks[0].id)) ? 'selected' : ''}>${esc(d.name)} (${distinct(d)} parole diverse)</option>`).join('') || '<option value="">Nessun mazzo</option>'}</select></div>
-          <div class="field"><label class="f">Tempo per disegnare (secondi)</label><input class="input" type="number" id="sgSec" min="10" max="1800" step="5" value="${esc(c.seconds)}"></div>
-          <div class="field"><label class="f">Numero di round</label><input class="input" type="number" id="sgRounds" min="1" max="20" value="${esc(c.rounds)}"></div>
+          <div class="field"><label class="f">Mazzo delle parole</label><select class="input" data-k="deckId">${g.decks.map((d) => `<option value="${esc(d.id)}" ${d.id === (c.deckId || (g.decks[0] && g.decks[0].id)) ? 'selected' : ''}>${esc(d.name)} (${distinctWords(d)} parole diverse)</option>`).join('') || '<option value="">Nessun mazzo</option>'}</select></div>
+          <div class="field"><label class="f">Tempo per disegnare (secondi)</label><input class="input" type="number" data-k="seconds" min="10" max="1800" step="5" value="${esc(c.seconds)}"></div>
+          <div class="field"><label class="f">Numero di round</label><input class="input" type="number" data-k="rounds" min="1" max="20" value="${esc(c.rounds)}"></div>
         </div>
-        <div class="small muted" id="sgInfo"></div>
-        <p class="small muted">La parola di ogni carta è il suo <b>nome</b>. Nel mazzo puoi caricare immagini (il nome del file diventa la parola) oppure usare <b>Aggiungi parole</b> per incollare un elenco. Le carte con lo stesso testo contano come una sola parola.</p>
-      </div></div>`;
-    const info = () => {
-      const d = g.decks.find((x) => x.id === document.getElementById('sgDeck').value);
-      const el = document.getElementById('sgInfo');
-      if (!d) { el.innerHTML = `${icon('alert')} Crea prima un mazzo con le parole nella scheda Mazzi.`; return; }
-      const n = distinct(d);
-      const max = Math.floor(n / 2);
-      el.innerHTML = `Ogni round usa 2 parole per giocatore (una da disegnare e un'esca). Con ${n} parole diverse si gioca fino a <b>${max} giocatori</b>; le carte usate vanno negli scarti e vengono rimescolate quando servono.${g.maxPlayers && g.maxPlayers > max ? ` <span class="tag yellow">${icon('alert')} per ${esc(g.maxPlayers)} giocatori servono almeno ${g.maxPlayers * 2} parole</span>` : ''}`;
+        <div class="small muted" data-info></div>
+        <p class="small muted">La parola di ogni carta è il suo <b>nome</b>. Nel mazzo puoi caricare immagini (il nome del file diventa la parola) oppure usare <b>Aggiungi parole</b>. Le carte con lo stesso testo contano come una sola parola.</p>`,
+      info: (c, g) => {
+        const d = g.decks.find((x) => x.id === c.deckId);
+        if (!d) return `${icon('alert')} Crea prima un mazzo con le parole nella scheda Mazzi.`;
+        const n = distinctWords(d);
+        const max = Math.floor(n / 2);
+        return `Ogni round usa 2 parole per giocatore (una da disegnare e un'esca). Con ${n} parole diverse si gioca fino a <b>${max} giocatori</b>.${g.maxPlayers && g.maxPlayers > max ? ` <span class="tag yellow">${icon('alert')} per ${esc(g.maxPlayers)} giocatori servono almeno ${g.maxPlayers * 2} parole</span>` : ''}`;
+      },
+    },
+  ];
+
+  function modulesSection(sec, g) {
+    const cfg = Object.fromEntries(MODULES.map((m) => [m.id, Object.assign({}, m.defaults, g[m.id] || {})]));
+    const open = new Set(MODULES.filter((m) => cfg[m.id].enabled).map((m) => m.id));
+    const deckName = (id) => (g.decks.find((d) => d.id === id) || {}).name || id;
+    // Due moduli attivi non devono usare la stessa risorsa (lo stesso mazzo, la stessa scheda…).
+    const clash = () => {
+      const owner = {};
+      for (const m of MODULES) {
+        if (!cfg[m.id].enabled) continue;
+        for (const k of m.claims(cfg[m.id])) {
+          if (owner[k]) { const [kind, id] = k.split(':'); return `“${owner[k]}” e “${m.name}” usano entrambi ${kind === 'deck' ? `il mazzo “${deckName(id)}”` : `la scheda “${id}” dell'app`}`; }
+          owner[k] = m.name;
+        }
+      }
+      return '';
     };
-    info();
-    document.getElementById('sgDeck').onchange = () => { info(); dirty = true; };
-    sec.querySelectorAll('input').forEach((x) => x.addEventListener('input', () => { dirty = true; }));
-    document.getElementById('sgSave').onclick = async () => {
-      const body = { sharedGrid: { enabled: document.getElementById('sgOn').checked, deckId: document.getElementById('sgDeck').value, seconds: document.getElementById('sgSec').value, rounds: document.getElementById('sgRounds').value } };
-      try { await api(`/api/admin/games/${g.id}`, { method: 'PUT', body }); dirty = false; toast('Griglia condivisa salvata', 'ok'); router(); } catch (e) { toast(e.message, 'err'); }
+    sec.innerHTML = `<div class="panel"><div class="panel-h"><h2>Moduli</h2><span class="tag" id="modCount"></span><span class="spacer"></span><button class="btn primary" id="modSave">${icon('check')} Salva moduli</button></div>
+      <div class="panel-b">
+        <p class="muted" style="margin-top:0">I moduli aggiungono modalità di gioco speciali. Attivali con la casella sul titolo e personalizzali per questo gioco. Puoi attivarne più di uno insieme, purché non usino le stesse risorse (per esempio lo stesso mazzo): in quel caso il CMS te lo segnala e non salva.</p>
+        <div class="mods">${MODULES.map((m) => `<div class="mod" data-mod="${esc(m.id)}">
+          <div class="mod-h">
+            <label class="mod-on" title="Attiva il modulo"><input type="checkbox" data-on ${cfg[m.id].enabled ? 'checked' : ''}><span class="sw"></span></label>
+            <button class="mod-title" type="button" data-toggle aria-expanded="false"><span class="mod-ic">${icon(m.icon)}</span><span class="grow"><b>${esc(m.name)}</b><small>${esc(m.summary)}</small></span><span class="tag mod-state"></span><span class="mod-chev">${icon('chevronRight')}</span></button>
+          </div>
+          <div class="mod-b" hidden>${m.body(cfg[m.id], g)}</div>
+        </div>`).join('')}</div>
+        <div class="mod-clash" id="modClash" hidden></div>
+        <p class="small muted">Altri moduli arriveranno qui, ognuno con le sue impostazioni.</p>
+      </div></div>`;
+    const read = (m, box) => {
+      box.querySelectorAll('[data-k]').forEach((x) => { cfg[m.id][x.dataset.k] = x.value; });
+      cfg[m.id].enabled = box.querySelector('[data-on]').checked;
+    };
+    const paint = () => {
+      let on = 0;
+      for (const m of MODULES) {
+        const box = sec.querySelector(`[data-mod="${m.id}"]`);
+        read(m, box);
+        if (cfg[m.id].enabled) on++;
+        box.classList.toggle('on', cfg[m.id].enabled);
+        box.classList.toggle('open', open.has(m.id));
+        box.querySelector('.mod-b').hidden = !open.has(m.id);
+        box.querySelector('[data-toggle]').setAttribute('aria-expanded', open.has(m.id));
+        const stEl = box.querySelector('.mod-state');
+        stEl.textContent = cfg[m.id].enabled ? 'Attivo' : 'Spento';
+        stEl.className = `tag mod-state ${cfg[m.id].enabled ? 'green' : ''}`;
+        const inf = box.querySelector('[data-info]');
+        if (inf && m.info) inf.innerHTML = m.info(cfg[m.id], g);
+      }
+      document.getElementById('modCount').textContent = `${on} ${on === 1 ? 'attivo' : 'attivi'} su ${MODULES.length}`;
+      const c = clash();
+      const ce = document.getElementById('modClash');
+      ce.hidden = !c;
+      ce.innerHTML = c ? `${icon('alert')} ${esc(c)}: cambia la configurazione o disattivane uno.` : '';
+    };
+    sec.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-toggle]');
+      if (!t) return;
+      const id = t.closest('[data-mod]').dataset.mod;
+      if (open.has(id)) open.delete(id); else open.add(id);
+      paint();
+    });
+    sec.addEventListener('change', (e) => {
+      const box = e.target.closest('[data-mod]');
+      if (!box) return;
+      if (e.target.matches('[data-on]') && e.target.checked) open.add(box.dataset.mod);
+      dirty = true;
+      paint();
+    });
+    sec.addEventListener('input', () => { dirty = true; });
+    paint();
+    document.getElementById('modSave').onclick = async () => {
+      paint();
+      const c = clash();
+      if (c) return toast(`${c}: non posso salvare`, 'err', 6000);
+      const body = Object.fromEntries(MODULES.map((m) => [m.id, cfg[m.id]]));
+      try { await api(`/api/admin/games/${g.id}`, { method: 'PUT', body }); dirty = false; toast('Moduli salvati', 'ok'); router(); } catch (e) { toast(e.message, 'err', 6000); }
     };
   }
 

@@ -8,6 +8,7 @@ const os = require('os');
 const crypto = require('crypto');
 const store = require('./db');
 const engine = require('./engine');
+const modules = require('./modules');
 const ai = require('./ai');
 
 const PORT = parseInt(process.env.PORT, 10) || 8080;
@@ -556,7 +557,10 @@ route('PUT', '/api/admin/games/:id', async (req, res, p) => {
   if (i < 0) return bad(res, 'Gioco non trovato', 404);
   const b = await readJson(req);
   if ('name' in b && !str(b.name)) return bad(res, 'Il nome del gioco è obbligatorio');
-  db.games[i] = cleanGame(b, db.games[i]);
+  const next = cleanGame(b, db.games[i]);
+  const clash = modules.conflicts(next, db.decks.filter((d) => d.gameId === next.id));
+  if (clash) return bad(res, clash);
+  db.games[i] = next;
   store.save();
   ok(res, gameSummary(db.games[i]));
 }, { admin: true });

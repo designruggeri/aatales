@@ -102,3 +102,27 @@ textarea.mono-text { font-family: var(--mono); font-size: .85rem; line-height: 1
 .pnp-btn { font-weight: 700; letter-spacing: .03em; }
 .pnp-btn.on { background: var(--teal); border-color: var(--teal); color: #1F1B33; }
 .mat-row.is-pnp { border-left: 4px solid var(--teal); padding-left: .4rem; border-radius: 4px; }
+
+/* Moduli (accordion) */
+.mods { display: flex; flex-direction: column; gap: .6rem; }
+.mod { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; transition: border-color .2s, box-shadow .2s; }
+.mod.on { border-color: var(--teal); box-shadow: 4px 4px 0 var(--teal); }
+.mod-h { display: flex; align-items: center; gap: .3rem; padding-left: .8rem; }
+.mod-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: .7rem; background: none; border: 0; color: inherit; font: inherit; text-align: left; padding: .85rem .9rem .85rem .4rem; cursor: pointer; }
+.mod-title .grow { display: flex; flex-direction: column; min-width: 0; }
+.mod-title small { color: var(--muted); font-size: .8rem; }
+.mod-ic { width: 36px; height: 36px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); }
+.mod.on .mod-ic { background: var(--teal); color: #1F1B33; }
+.mod-chev .ico { transition: transform .2s; }
+.mod.open .mod-chev .ico { transform: rotate(90deg); }
+.mod-b { padding: .2rem 1rem 1rem; border-top: 1px dashed var(--line); }
+.mod-b > p:first-child { margin-top: .8rem !important; }
+.mod-on { position: relative; flex: none; cursor: pointer; display: inline-flex; }
+.mod-on input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.mod-on .sw { width: 42px; height: 24px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); position: relative; transition: background .2s; }
+.mod-on .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .2s; }
+.mod-on input:checked + .sw { background: var(--teal); border-color: var(--teal); }
+.mod-on input:checked + .sw::after { transform: translateX(18px); }
+.mod-on input:focus-visible + .sw { outline: 2px solid var(--pink); outline-offset: 2px; }
+.mod-clash { margin-top: .8rem; padding: .6rem .8rem; border-radius: var(--radius); background: var(--red-soft, #fde8e8); color: var(--red, #c0392b); display: flex; gap: .4rem; align-items: center; font-weight: 600; }
+@media (max-width: 600px) { .mod-title small { display: none; } }
