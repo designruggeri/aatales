@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const store = require('./db');
 const engine = require('./engine');
 const modules = require('./modules');
+const Matches = require('./matches');
 const ai = require('./ai');
 
 const PORT = parseInt(process.env.PORT, 10) || 8080;
@@ -18,6 +19,7 @@ const MAX_UPLOAD = 60 * 1024 * 1024;
 const MAX_JSON = 25 * 1024 * 1024;
 
 const db = store.load();
+const matches = Matches.create(db, { uid: store.id, colors: engine.COLORS });
 
 // ---------- Credenziali CMS ----------
 
@@ -221,10 +223,13 @@ setInterval(() => {
 
 // Pulizia: stanze inattive da più di 30 giorni e file caricati non più usati.
 function cleanup() {
-  const limit = Date.now() - 30 * 24 * 3600 * 1000;
+  // Le stanze durano 30 giorni di inattività; le partite salvate su un dispositivo 180.
+  const now = Date.now();
   const before = db.tables.length;
-  db.tables = db.tables.filter((t) => new Date(t.updatedAt).getTime() > limit);
-  if (db.tables.length !== before) store.save();
+  db.tables = db.tables.filter((t) => new Date(t.updatedAt).getTime() > now - (t.type === 'local' ? 180 : 30) * 24 * 3600 * 1000);
+  const mBefore = db.matches.length;
+  matches.prune(db.tables);
+  if (db.tables.length !== before || db.matches.length !== mBefore) store.save();
 }
 setInterval(cleanup, 6 * 3600 * 1000).unref();
 
@@ -410,7 +415,10 @@ route('POST', '/api/rooms/:code/join', async (req, res, p) => {
   if (!t) return bad(res, 'Stanza non trovata', 404);
   const b = await readJson(req);
   const ctx = ctxFor(t.gameId);
+  // Chi entra può scegliersi dalla lista dei giocatori dell'app
+  if (b.profileId) { const prof = matches.findProfile(b.profileId); if (prof) b.name = prof.name; else delete b.profileId; }
   const part = engine.join(t, b, { decks: ctx.decks.map(expandDeck), dice: ctx.dice });
+  matches.snapshot(t, findGame(t.gameId));
   store.save();
   broadcast(t);
   ok(res, { tableId: t.id, token: part.token });
@@ -454,10 +462,132 @@ route('POST', '/api/tables/:id/action', async (req, res, p) => {
   engine.sync(t, full.decks, full.dice);
   let actor = v;
   if (t.type === 'local' && a.as) actor = Object.assign({}, v, { name: str(a.as, 40) || v.name });
+  if (t.finished) return bad(res, 'Questa partita è terminata');
+  resolveProfiles(a);
   const result = engine.act(t, actor, a, full);
+  matches.snapshot(t, full.game);
   store.save();
   broadcast(t);
   ok(res, Object.assign({ ok: true }, result, { state: engine.view(t, v) }));
+});
+
+// I giocatori aggiunti a una partita sono sempre giocatori dell'app: scelti dalla lista o creati al volo.
+function resolveProfiles(a) {
+  if (a.type === 'addPlayer') {
+    const prof = matches.profileFor(a.profileId ? { profileId: a.profileId } : { name: a.name });
+    if (prof) { a.profileId = prof.id; a.name = prof.name; if (!a.color) a.color = prof.color; }
+  }
+  if (a.type === 'gridStart' && Array.isArray(a.setup)) {
+    for (const s of a.setup) {
+      if (!s || !Array.isArray(s.players)) continue;
+      s.players = s.players.slice(0, 12).map((x) => {
+        const prof = matches.profileFor(typeof x === 'string' ? { name: x } : { profileId: x && x.profileId, name: x && x.name });
+        return prof ? { profileId: prof.id, name: prof.name } : null;
+      }).filter(Boolean);
+    }
+  }
+}
+
+// ---------- Partite: salva, termina, esci senza salvare ----------
+function canManage(t, v) {
+  return t.type === 'local' || v.isHost;
+}
+function dropTable(t) {
+  if (t.type === 'room') { t.closed = true; broadcast(t); }
+  db.tables = db.tables.filter((x) => x.id !== t.id);
+}
+function tableSummary(t) {
+  const g = findGame(t.gameId);
+  const r = matches.results(t);
+  return {
+    tableId: t.id, gameId: t.gameId, gameName: g ? g.name : '', cover: g ? g.cover || '' : '', color: g ? g.color || '' : '',
+    type: t.type, code: t.code || null, createdAt: t.createdAt, updatedAt: t.updatedAt, savedAt: t.savedAt || null,
+    teams: r.teams, players: r.players.map((p) => ({ name: p.name, team: p.team, score: p.ownScore, profileId: p.profileId })),
+    grid: t.grid ? { status: t.grid.status, round: t.grid.round, rounds: t.grid.rounds } : null,
+    events: (t.history || []).filter((e) => e.type !== 'system' && e.type !== 'join').length,
+  };
+}
+
+route('POST', '/api/tables/lookup', async (req, res) => {
+  const b = await readJson(req);
+  const out = [];
+  for (const x of (Array.isArray(b.tables) ? b.tables : []).slice(0, 40)) {
+    const t = x && findTable(String(x.id));
+    if (!t || t.finished || t.closed) continue;
+    const v = viewerFor(t, x.token);
+    if (!v) continue;
+    out.push(Object.assign(tableSummary(t), { isHost: !!v.isHost }));
+  }
+  ok(res, out);
+});
+
+route('POST', '/api/tables/:id/save', (req, res, p) => {
+  const [t] = tableAndViewer(req, res, p);
+  if (!t) return;
+  t.savedAt = new Date().toISOString();
+  matches.snapshot(t, findGame(t.gameId));
+  store.save();
+  ok(res, { ok: true, savedAt: t.savedAt });
+});
+
+route('POST', '/api/tables/:id/finish', (req, res, p) => {
+  const [t, v] = tableAndViewer(req, res, p);
+  if (!t) return;
+  if (!canManage(t, v)) return bad(res, 'Solo il master può terminare la partita', 403);
+  const m = matches.finish(t, findGame(t.gameId));
+  t.ended = 'finished';
+  dropTable(t);
+  store.save();
+  ok(res, m);
+});
+
+route('POST', '/api/tables/:id/discard', (req, res, p) => {
+  const [t, v] = tableAndViewer(req, res, p);
+  if (!t) return;
+  if (!canManage(t, v)) return bad(res, 'Solo il master può cancellare la partita', 403);
+  matches.discard(t.id);
+  t.ended = 'discarded';
+  dropTable(t);
+  store.save();
+  ok(res, { ok: true });
+});
+
+route('GET', '/api/matches/:id', (req, res, p) => {
+  const m = db.matches.find((x) => x.id === p.id);
+  if (!m) return bad(res, 'Partita non trovata', 404);
+  ok(res, m);
+});
+
+// ---------- Giocatori dell'app ----------
+const byName = (a, b) => a.name.localeCompare(b.name, 'it', { sensitivity: 'base' });
+route('GET', '/api/players', (req, res) => ok(res, db.players.map(matches.summary).sort(byName)));
+route('POST', '/api/players', async (req, res) => {
+  const b = await readJson(req);
+  const name = str(b.name, 40);
+  if (!name) return bad(res, 'Inserisci il nome del giocatore');
+  const dup = matches.byName(name);
+  if (dup) return bad(res, `Esiste già un giocatore “${dup.name}”`);
+  const prof = matches.addProfile(name, b.color);
+  store.save();
+  ok(res, matches.summary(prof));
+});
+route('GET', '/api/players/:id', (req, res, p) => {
+  const prof = matches.findProfile(p.id);
+  if (!prof) return bad(res, 'Giocatore non trovato', 404);
+  ok(res, { player: matches.summary(prof), games: matches.history(prof.id) });
+});
+route('PUT', '/api/players/:id', async (req, res, p) => {
+  const b = await readJson(req);
+  let prof;
+  try { prof = matches.renameProfile(p.id, { name: b.name, color: b.color }); } catch (e) { return bad(res, e.message); }
+  if (!prof) return bad(res, 'Giocatore non trovato', 404);
+  store.save();
+  ok(res, matches.summary(prof));
+});
+route('DELETE', '/api/players/:id', (req, res, p) => {
+  if (!matches.removeProfile(p.id)) return bad(res, 'Giocatore non trovato', 404);
+  store.save();
+  ok(res, { ok: true });
 });
 
 const askLimiter = new Map();

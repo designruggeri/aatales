@@ -412,7 +412,11 @@ function act(t, actor, a, ctx) {
     case 'addPlayer': {
       if (t.type === 'room' && !actor.isHost && !t.rules.playersCanManageTeams && a.teamId !== actor.teamId) fail('Non puoi aggiungere giocatori ad altre squadre');
       const name = String(a.name || '').trim().slice(0, 40) || fail('Inserisci il nome del giocatore');
+      if (a.teamId && !t.teams.some((x) => x.id === a.teamId)) fail('Squadra non trovata');
+      const same = t.players.find((x) => (a.profileId && x.profileId === a.profileId) || (!a.profileId && x.name.toLowerCase() === name.toLowerCase()));
+      if (same) fail(`“${same.name}” è già in questa partita`);
       const p = { id: uid('pl_'), name, teamId: a.teamId || null, score: 0, color: a.color || COLORS[(t.players.length + 3) % COLORS.length] };
+      if (a.profileId) p.profileId = String(a.profileId);
       t.players.push(p);
       log(t, actor, { type: 'player', text: `${who} ha aggiunto il giocatore “${name}”` + (p.teamId ? ` alla squadra “${teamName(t, p.teamId)}”` : '') });
       return { player: p };
@@ -554,7 +558,7 @@ function pickDeckRule(v) {
 
 // ---------- Ingresso nella stanza ----------
 
-function join(t, { name, teamId, teamName: newTeam, players }, ctx) {
+function join(t, { name, teamId, teamName: newTeam, players, profileId }, ctx) {
   if (t.closed) fail('La stanza è chiusa');
   const pname = String(name || '').trim().slice(0, 40) || fail('Inserisci il tuo nome');
   let team = teamId ? t.teams.find((x) => x.id === teamId) : null;
@@ -568,6 +572,7 @@ function join(t, { name, teamId, teamName: newTeam, players }, ctx) {
     }
   }
   const p = { id: uid('p_'), token: uid('k_') + uid(), name: pname, teamId: team ? team.id : null, isHost: false, joinedAt: new Date().toISOString() };
+  if (profileId) p.profileId = String(profileId);
   t.participants.push(p);
   const list = (Array.isArray(players) ? players : []).map((s) => String(s || '').trim()).filter(Boolean).slice(0, 12);
   for (const n of list) {
@@ -620,6 +625,7 @@ function view(t, viewer) {
     type: t.type,
     code: t.code,
     closed: t.closed,
+    ended: t.ended || null,
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
     rules: t.rules,

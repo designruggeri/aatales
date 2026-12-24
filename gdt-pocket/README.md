@@ -103,6 +103,15 @@ Durante la partita il tavolo si vede in primo piano su ogni dispositivo. Sullo s
 - **PnP** (CMS → Componenti): il pulsante «PnP» segna un componente già stampato e pronto; nell'app compare l'etichetta «PnP».
 - **Retro di ogni carta**: nel mazzo carica insieme `12.png` e `12b.png` (anche `12 retro`, `12_back`): il CMS abbina il retro alla carta «12». Si può anche caricare o togliere il retro di una singola carta.
 
+### Partite e giocatori
+
+- **Salvataggio automatico**: ogni mossa viene salvata sul server. Uscendo dalla partita (anche solo tornando alla home) compare l'avviso «Partita salvata» e la partita si ritrova nella home, in **Partite in corso**, con i punteggi attuali e il pulsante **Riprendi**. Si possono avere più partite in corso, anche dello stesso gioco: «Nuova partita» lascia salvata quella precedente.
+- **Termina partita**: mostra la classifica e salva i punteggi nelle schede dei giocatori. La partita non si può più riprendere.
+- **Esci senza salvare**: cancella la partita, con punteggi, giocatori della partita, squadre e cronologia; non lascia traccia nelle statistiche. In una stanza può farlo solo il master, e la stanza si chiude per tutti.
+- **Giocatori** (menu in alto, o il riquadro in home): l'elenco dei giocatori dell'app. Si creano qui oppure al volo mentre si preparano le squadre o si aggiungono giocatori a una partita; chi entra in una stanza può scegliere il proprio nome dalla lista. Un nome scritto a mano diventa automaticamente un giocatore (o si collega a quello con lo stesso nome).
+- **Punteggi per partita e per gioco**: nella scheda di un giocatore le partite sono divise per gioco, con data, squadra, punti e posizione; per ogni gioco ci sono partite giocate, vittorie, record e media. Non esiste un punteggio totale unico.
+- I punti della Griglia condivisa, a fine griglia, vanno nel punteggio delle squadre della partita.
+
 ## Ricerca AI
 
 Usa le API di Claude (modello `claude-opus-5-5`, impostabile con `GDT_AI_MODEL`):

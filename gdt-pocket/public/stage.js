@@ -529,7 +529,11 @@
       if (ctx.materials && ctx.materials()) items.unshift({ icon: 'checklist', label: 'Componenti necessari per giocare', sub: 'Il materiale da preparare sul tavolo', run: ctx.showMaterials });
       if (turns && (!room || host)) items.push({ icon: 'chevronLeft', label: 'Turno precedente', run: () => ctx.act({ type: 'prevTurn' }) });
       items.push({ icon: 'cards', label: 'Vista elenco', sub: 'Tutti i mazzi e i dadi in una pagina', run: () => { listView = true; store.set('gdt.listView', '1'); sync(); toast('Vista elenco: per tornare all’inquadratura usa il pulsante in alto', '', 4000); } });
-      items.push({ icon: 'home', label: 'Torna ai giochi', run: () => { location.hash = '#/'; } });
+      if (!room || host) {
+        items.push({ icon: 'trophy', label: 'Termina partita', sub: 'Salva i punteggi nelle schede dei giocatori', run: ctx.finishMatch });
+        items.push({ icon: 'home', label: 'Salva ed esci', sub: 'La ritrovi nella home, in «Partite in corso»', run: () => { location.hash = '#/'; } });
+        items.push({ icon: 'trash', label: 'Esci senza salvare', sub: room ? 'Chiude la stanza e cancella punteggi e giocatori della partita' : 'Cancella punteggi, giocatori e cronologia della partita', run: ctx.discardMatch });
+      } else items.push({ icon: 'door', label: 'Esci dalla stanza', run: () => { location.hash = '#/'; } });
       const m = sheet(game.name, items);
       const sel = m.el.querySelector('#stActing');
       if (sel) sel.onchange = () => { ctx.setActingAs(sel.value); render(); };

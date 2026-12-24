@@ -115,21 +115,42 @@ module.exports = function makeGrid({ shuffle, uid, log, fail }) {
         if (g && !['final'].includes(g.status) && !a.force) fail('C\'è già una partita in corso');
         const cfg = config(game);
         // Squadre create al volo dalla schermata di preparazione
+        const chosen = [];
         if (!room && Array.isArray(a.setup)) {
           for (const s of a.setup.slice(0, 2)) {
             const name = String((s && s.name) || '').trim().slice(0, 40);
             if (!name) continue;
             let team = t.teams.find((x) => x.name.toLowerCase() === name.toLowerCase());
             if (!team) { team = { id: uid('tm_'), name, color: s.color || ctx.colors[t.teams.length % ctx.colors.length], score: 0 }; t.teams.push(team); }
-            for (const n of (Array.isArray(s.players) ? s.players : []).map((x) => String(x || '').trim().slice(0, 40)).filter(Boolean).slice(0, 12)) {
-              if (!t.players.some((p) => p.name === n && p.teamId === team.id)) t.players.push({ id: uid('pl_'), name: n, teamId: team.id, score: 0, color: ctx.colors[(t.players.length + 3) % ctx.colors.length] });
+            // Giocatori scelti dalla lista dell'app ({profileId, name}) o scritti a mano (nome)
+            const list = (Array.isArray(s.players) ? s.players : []).map((x) => (typeof x === 'string' ? { name: x } : x || {}))
+              .map((x) => ({ name: String(x.name || '').trim().slice(0, 40), profileId: x.profileId ? String(x.profileId) : null })).filter((x) => x.name).slice(0, 12);
+            for (const x of list) {
+              const same = t.players.find((p) => (x.profileId && p.profileId === x.profileId) || (!x.profileId && p.name.toLowerCase() === x.name.toLowerCase() && p.teamId === team.id));
+              if (same) { same.teamId = team.id; continue; }
+              const p = { id: uid('pl_'), name: x.name, teamId: team.id, score: 0, color: ctx.colors[(t.players.length + 3) % ctx.colors.length] };
+              if (x.profileId) p.profileId = x.profileId;
+              t.players.push(p);
+            }
+            // Chi non è più in nessuna delle due squadre esce dalla griglia (resta in partita senza squadra)
+            team.gridKeep = list;
+            chosen.push(team.id);
+          }
+          for (const tm of t.teams) {
+            if (!tm.gridKeep) continue;
+            const keep = tm.gridKeep;
+            delete tm.gridKeep;
+            for (const p of t.players) {
+              if (p.teamId !== tm.id) continue;
+              if (!keep.some((x) => (x.profileId && p.profileId === x.profileId) || (!x.profileId && p.name.toLowerCase() === x.name.toLowerCase()))) p.teamId = null;
             }
           }
           ctx.resync();
         }
         // In stanza ogni telefono entrato in una squadra è un giocatore
         const pool = room ? t.participants.filter((p) => p.teamId) : t.players;
-        const teams = t.teams.filter((tm) => pool.some((p) => p.teamId === tm.id)).slice(0, 2);
+        const withPeople = (tm) => pool.some((p) => p.teamId === tm.id);
+        const teams = (chosen.length === 2 ? chosen.map((id) => t.teams.find((x) => x.id === id)) : t.teams).filter(withPeople).slice(0, 2);
         if (teams.length < 2) fail(room ? 'Servono due squadre, ciascuna con almeno un telefono: i giocatori entrano nella stanza scegliendo la squadra' : 'Servono due squadre, ciascuna con almeno un giocatore');
         const deckId = (cfg.deckId && decks.some((d) => d.id === cfg.deckId)) ? cfg.deckId : (decks[0] && decks[0].id);
         if (!deckId) fail('Questo gioco non ha un mazzo di parole: aggiungilo nel CMS');
@@ -235,6 +256,8 @@ module.exports = function makeGrid({ shuffle, uid, log, fail }) {
         g.step++;
         if (g.round >= g.rounds) {
           g.status = 'final';
+          // I punti della griglia vanno nei punteggi della partita
+          if (!g.folded) { for (const tm of t.teams) if (g.scores[tm.id]) tm.score = (Number(tm.score) || 0) + g.scores[tm.id]; g.folded = true; }
           const [x, y] = g.teams;
           const res = g.scores[x] === g.scores[y] ? 'pareggio' : `vince “${teamOf(t, g.scores[x] > g.scores[y] ? x : y).name}”`;
           log(t, actor, { type: 'grid', text: `Griglia condivisa: partita finita, ${res}`, notify: false });

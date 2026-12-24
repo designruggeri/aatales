@@ -10,6 +10,8 @@
     const { el, st, act, setTab } = ctx;
     let shown = null; // step in cui la carta è scoperta
     let hiding = null; // step la cui carta è appena stata nascosta
+    let draft = null; // squadre in preparazione: [{ name, players: [{profileId, name}] }]
+    let editing = false; // si stanno modificando squadre già pronte
     let busy = false; // un'azione è in volo: ignora altri tocchi
     let timer = null;
     let deadline = { step: null, at: 0 };
@@ -27,7 +29,16 @@
     const G = () => st().grid;
     // Le carte si mostrano con la loro immagine; il nome compare solo per le carte solo testo.
     const cardOf = (id) => (ctx.cards && id && ctx.cards[id.split('~')[0]]) || (ctx.cards && ctx.cards[id]) || null;
-    const imgOf = (x) => { const c = cardOf(x && x.cardId); return c && c.image ? c.image : ''; };
+    // Se il server non manda il riferimento alla carta, la si cerca per nome nel mazzo della griglia.
+    const normName = (w) => String(w || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const byName = (w) => {
+      if (!w) return null;
+      const n = normName(w);
+      const d = ctx.deckDefs && ctx.config && ctx.deckDefs[(ctx.config() || {}).deckId];
+      const pool = d && d.cards ? d.cards : Object.values(ctx.cards || {});
+      return pool.find((c) => c.image && normName(c.name) === n) || null;
+    };
+    const imgOf = (x) => { if (!x) return ''; const c = cardOf(x.cardId); if (c && c.image) return c.image; const f = byName(x.word); return f ? f.image : ''; };
     const deckBack = () => { const d = ctx.deckDefs && ctx.config && ctx.deckDefs[(ctx.config() || {}).deckId]; return d && d.back ? d.back : ''; };
     const backHtml = () => (deckBack() ? `<img src="${esc(deckBack())}" alt="" draggable="false">` : '<span class="sg-backart"></span>');
     // Il mazzo coperto da toccare per pescare la propria carta
@@ -109,21 +120,28 @@
         <li>Le carte disegnate finiscono in una griglia insieme ad altrettante esche.</li>
         <li>A turno le squadre eliminano una carta: esca <b>+1</b>, carta disegnata <b>−2</b>.</li>
       </ol><p class="small muted">${cfg.rounds} round; nel round successivo inizia l'altra squadra.</p>`;
-      if (ready) {
+      if (ready && !editing) {
         return `<div class="sg-card sg-setup"><div class="sg-kicker">${icon('users')} Griglia condivisa</div><h2>Pronti a giocare?</h2>${how}
           <div class="sg-teams">${teams.map((tm) => `<div class="sg-tcard" style="--tc:${esc(tm.color)}"><b><i></i>${esc(tm.name)}</b><span>${s.players.filter((p) => p.teamId === tm.id).map((p) => esc(p.name)).join(', ')}</span></div>`).join('')}</div>
           <button class="btn primary lg block" data-g="start">${icon('check')} Inizia la partita</button>
           <button class="btn ghost block" data-g="teams">${icon('pencil')} Modifica squadre e giocatori</button></div>`;
       }
-      const pre = [0, 1].map((i) => {
-        const tm = s.teams[i];
-        return { name: tm ? tm.name : `Squadra ${i ? 'Blu' : 'Rosa'}`, players: tm ? s.players.filter((p) => p.teamId === tm.id).map((p) => p.name) : [] };
-      });
+      if (!draft) {
+        const base = teams.length === 2 ? teams : s.teams;
+        draft = [0, 1].map((i) => {
+          const tm = base[i];
+          return { name: tm ? tm.name : `Squadra ${i ? 'Blu' : 'Rosa'}`, players: tm ? s.players.filter((p) => p.teamId === tm.id).map((p) => ({ profileId: p.profileId || null, name: p.name })) : [] };
+        });
+      }
       return `<div class="sg-card sg-setup"><div class="sg-kicker">${icon('users')} Griglia condivisa</div><h2>Preparate le squadre</h2>${how}
-        <form id="sgSetup">${pre.map((p, i) => `<div class="sg-field" style="--tc:${['var(--pink)', 'var(--teal)'][i]}">
-          <label class="f">Squadra ${i + 1}</label><input class="input" name="t${i}" value="${esc(p.name)}" maxlength="40" required>
-          <label class="f">Giocatori, uno per riga</label><textarea class="input" name="p${i}" rows="3" placeholder="Anna&#10;Bruno&#10;Carla">${esc(p.players.join('\n'))}</textarea></div>`).join('')}
-          <button class="btn primary lg block">${icon('check')} Inizia la partita</button></form></div>`;
+        <form id="sgSetup">${draft.map((d, i) => `<div class="sg-field" style="--tc:${['var(--pink)', 'var(--teal)'][i]}">
+          <label class="f">Squadra ${i + 1}</label><input class="input" name="t${i}" data-tname="${i}" value="${esc(d.name)}" maxlength="40" required>
+          <label class="f">Giocatori</label>
+          <div class="sg-roster">${d.players.map((p, j) => `<span class="sg-pchip">${window.GDTPlayers ? window.GDTPlayers.avatar(p, 'sm') : ''}${esc(p.name)}<button type="button" data-g="rm" data-t="${i}" data-j="${j}" aria-label="Togli ${esc(p.name)}">${icon('x')}</button></span>`).join('')}
+            <button type="button" class="btn sm sg-addp" data-g="pick" data-t="${i}">${icon('plus')} ${d.players.length ? 'Altri giocatori' : 'Aggiungi giocatori'}</button></div>
+          ${d.players.length ? '' : '<div class="hint">Scegli dalla lista dei giocatori dell\'app oppure creane di nuovi.</div>'}</div>`).join('')}
+          <button class="btn primary lg block">${icon('check')} Inizia la partita</button>
+          ${editing ? `<button type="button" class="btn ghost block" data-g="cancelEdit">Annulla le modifiche</button>` : ''}</form></div>`;
     }
 
     // ---------- 1. Carte segrete ----------
@@ -303,6 +321,7 @@
     function render() {
       const g = G();
       let html;
+      if (g) { draft = null; editing = false; }
       if (!g) html = setupView();
       else if (g.status === 'reveal') html = revealView(g);
       else if (g.status === 'drawing') html = drawingView(g);
@@ -331,10 +350,15 @@
       if (e.target.id !== 'sgSetup') return;
       e.preventDefault();
       const f = new FormData(e.target);
-      const setup = [0, 1].map((i) => ({ name: String(f.get(`t${i}`) || '').trim(), players: String(f.get(`p${i}`) || '').split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean) }));
+      const setup = [0, 1].map((i) => ({ name: String(f.get(`t${i}`) || '').trim(), players: draft[i].players.map((p) => ({ profileId: p.profileId, name: p.name })) }));
       if (setup.some((x) => !x.players.length)) { window.GDT.toast('Ogni squadra ha bisogno di almeno un giocatore', 'err'); return; }
       if (setup[0].name.toLowerCase() === setup[1].name.toLowerCase()) { window.GDT.toast('Date due nomi diversi alle squadre', 'err'); return; }
-      await send({ type: 'gridStart', setup });
+      const r = await send({ type: 'gridStart', setup });
+      if (r) { draft = null; editing = false; if (window.GDTPlayers) window.GDTPlayers.all(true); }
+    });
+    el.addEventListener('input', (e) => {
+      const i = e.target.dataset && e.target.dataset.tname;
+      if (i != null && draft) draft[Number(i)].name = e.target.value;
     });
 
     el.addEventListener('click', async (e) => {
@@ -354,7 +378,18 @@
       const g = G();
       switch (b.dataset.g) {
         case 'start': return send({ type: 'gridStart' });
-        case 'teams': return setTab('scores');
+        case 'teams': editing = true; draft = null; lastHtml = ''; return render();
+        case 'cancelEdit': editing = false; draft = null; lastHtml = ''; return render();
+        case 'rm': { if (!draft) return; draft[Number(b.dataset.t)].players.splice(Number(b.dataset.j), 1); return render(); }
+        case 'pick': {
+          if (!draft || !ctx.pickPlayers) return;
+          const i = Number(b.dataset.t);
+          const r = await ctx.pickPlayers({ title: `Giocatori di “${draft[i].name || `Squadra ${i + 1}`}”`, exclude: draft.flatMap((d) => d.players.map((p) => p.profileId)), okLabel: 'Aggiungi alla squadra' });
+          if (!r || !draft) return;
+          const taken = new Set(draft.flatMap((d) => d.players.map((p) => p.name.toLowerCase())));
+          for (const p of r.players) if (!taken.has(p.name.toLowerCase())) draft[i].players.push(p);
+          return render();
+        }
         case 'show': shown = key(g); return render();
         case 'peek': peek = key(g); return render();
         case 'unpeek': peek = null; return render();

@@ -14,6 +14,19 @@
     del(k) { try { localStorage.removeItem(k); } catch { /* privato */ } },
   };
 
+  // Partite su questo dispositivo, salvate per riprenderle dalla home
+  const saved = {
+    list() { try { return JSON.parse(store.get('gdt.saved') || '[]'); } catch { return []; } },
+    add(id) { const l = saved.list().filter((x) => x !== id); l.unshift(id); store.set('gdt.saved', JSON.stringify(l.slice(0, 30))); },
+    del(id) { store.set('gdt.saved', JSON.stringify(saved.list().filter((x) => x !== id))); },
+  };
+  function forgetTable(tableId, gameId) {
+    saved.del(tableId);
+    if (gameId && store.get(`gdt.local.${gameId}`) === tableId) store.del(`gdt.local.${gameId}`);
+    store.del(`gdt.room.${tableId}`);
+    store.set('gdt.rooms', JSON.stringify(JSON.parse(store.get('gdt.rooms') || '[]').filter((r) => r.tableId !== tableId)));
+  }
+
   api('/api/meta').then((m) => { meta = m; if (m.appTitle) document.title = m.appTitle; }).catch(() => {});
 
   // ---------- Router ----------
@@ -28,6 +41,9 @@
     if (!a) return homeScreen();
     if (a === 'g' && b) return gameScreen(b);
     if (a === 'r' && b) return roomScreen(b);
+    if (a === 'p' && b) return localScreen(b);
+    if (a === 'players' && b) return window.GDTPlayers.detailScreen($app, b);
+    if (a === 'players') return window.GDTPlayers.listScreen($app);
     if (a === 'join') return joinScreen(b || '');
     $app.innerHTML = `<div class="empty"><span class="big">${icon('compass')}</span>Pagina non trovata.<br><a class="btn primary" href="#/">Torna ai giochi</a></div>`;
   }
@@ -56,6 +72,7 @@
         <div class="hero-art" aria-hidden="true"><span class="s s1"></span><span class="s s2"></span><span class="s s3"></span><span class="s s4"></span></div>
       </section>
       <div id="recent"></div>
+      <a class="players-strip" href="#/players">${icon('users')}<span class="grow"><b>Giocatori</b><small>Crea i giocatori e guarda i loro punteggi, partita per partita e gioco per gioco</small></span>${icon('chevronRight')}</a>
       <div class="section-title"><h2>Giochi</h2><span class="squig" aria-hidden="true"></span><span class="spacer"></span><input class="input sm" id="gamefilter" type="search" placeholder="Filtra…" style="max-width:220px" aria-label="Filtra i giochi"></div>
       <div id="games">${skeleton('cards', 5)}</div>`;
     document.getElementById('joinform').addEventListener('submit', (e) => {
@@ -75,11 +92,53 @@
     f.value = topsearch.value;
     f.addEventListener('input', () => draw(f.value));
     draw(f.value);
-    // Stanze recenti in cui si è entrati da questo dispositivo
-    const rooms = JSON.parse(store.get('gdt.rooms') || '[]').slice(0, 5);
-    if (rooms.length) {
-      document.getElementById('recent').innerHTML = `<div class="panel" style="margin-bottom:2.5rem"><div class="panel-h"><h2>Le tue stanze recenti</h2></div><div class="panel-b row">${rooms.map((r) => `<a class="btn" href="#/r/${esc(r.tableId)}"><span class="roomcode" style="font-size:.95rem">${esc(r.code)}</span> ${esc(r.game || '')}</a>`).join('')}</div></div>`;
-    }
+    inProgress();
+  }
+
+  // ---------- Partite in corso (salvate su questo dispositivo) ----------
+  async function inProgress() {
+    const box = document.getElementById('recent');
+    const rooms = JSON.parse(store.get('gdt.rooms') || '[]');
+    // Partite di prima dell'aggiornamento: erano ricordate una per gioco
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('gdt.local.') && !k.startsWith('gdt.local.v')) { const id = localStorage.getItem(k); if (id && !saved.list().includes(id)) saved.add(id); } } } catch { /* privato */ }
+    const asked = saved.list().map((id) => ({ id })).concat(rooms.map((r) => ({ id: r.tableId, token: store.get(`gdt.room.${r.tableId}`) })).filter((x) => x.token));
+    if (!asked.length || !box) return;
+    let list;
+    try { list = await api('/api/tables/lookup', { method: 'POST', body: { tables: asked } }); } catch { return; }
+    // Partite che non esistono più (terminate, cancellate, scadute): via dall'elenco
+    const alive = new Set(list.map((x) => x.tableId));
+    for (const x of asked) if (!alive.has(x.id)) forgetTable(x.id);
+    const shown = list.filter((x) => x.type === 'room' || x.events || x.players.length || x.teams.length)
+      .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    if (!shown.length || !document.body.contains(box)) return;
+    const P = window.GDTPlayers;
+    const who = (x) => (x.teams.length
+      ? x.teams.map((t) => `<span class="mc-score" style="--c:${esc(t.color || '#888')}"><i></i>${esc(t.name)} <b>${esc(t.score)}</b></span>`).join('')
+      : x.players.map((p) => `<span class="mc-score"><i></i>${esc(p.name)} <b>${esc(p.score)}</b></span>`).join('')) || '<span class="muted small">Nessun giocatore ancora</span>';
+    box.innerHTML = `<div class="section-title"><h2>Partite in corso</h2><span class="squig" aria-hidden="true"></span></div>
+      <div class="mc-list">${shown.map((x) => `<div class="mc" data-table="${esc(x.tableId)}" data-type="${esc(x.type)}" data-game="${esc(x.gameId)}">
+        <a class="mc-cover" href="${x.type === 'room' ? `#/r/${esc(x.tableId)}` : `#/p/${esc(x.tableId)}`}" style="${x.cover ? `background-image:url('${esc(x.cover)}')` : `background:${esc(x.color || colorFor(x.gameName))}`}" aria-label="Riprendi ${esc(x.gameName)}">${x.cover ? '' : `<span>${esc(initials(x.gameName))}</span>`}</a>
+        <div class="mc-body"><b class="mc-title">${esc(x.gameName)}</b>
+          <small class="muted">${x.type === 'room' ? `Stanza <span class="mono">${esc(x.code)}</span>` : 'Su questo dispositivo'} · salvata ${esc(P.rel(x.updatedAt))}${x.grid && x.grid.status !== 'final' ? ` · griglia, round ${x.grid.round} di ${x.grid.rounds}` : ''}</small>
+          <div class="mc-scores">${who(x)}</div></div>
+        <div class="mc-acts"><a class="btn primary sm" href="${x.type === 'room' ? `#/r/${esc(x.tableId)}` : `#/p/${esc(x.tableId)}`}">${icon('chevronRight')} Riprendi</a>
+          ${x.isHost ? `<button class="btn ghost sm" data-mc="discard" title="Cancella la partita senza salvare niente">${icon('trash')}<span class="hide-sm"> Elimina</span></button>` : ''}</div>
+      </div>`).join('')}</div>`;
+    box.onclick = async (e) => {
+      const b = e.target.closest('[data-mc=discard]');
+      if (!b) return;
+      const card = b.closest('[data-table]');
+      const id = card.dataset.table;
+      const token = store.get(`gdt.room.${id}`);
+      if (!(await confirmBox('Eliminare questa partita? Punteggi, giocatori della partita e cronologia vengono cancellati e non finiscono nelle statistiche dei giocatori.', 'Elimina partita'))) return;
+      try {
+        await api(`/api/tables/${id}/discard${token ? `?token=${encodeURIComponent(token)}` : ''}`, { method: 'POST' });
+      } catch (err) { if (!/non trovata/i.test(err.message)) { toast(err.message, 'err'); return; } }
+      forgetTable(id, card.dataset.game);
+      card.remove();
+      if (!box.querySelector('.mc')) box.innerHTML = '';
+      toast('Partita eliminata', 'ok');
+    };
   }
 
   function gameCard(g) {
@@ -126,7 +185,8 @@
       </div>
       ${existing ? `<div class="answer" style="margin-bottom:12px">Sei già entrato in questa stanza da questo dispositivo. <a class="btn sm primary" href="#/r/${esc(room.tableId)}">Torna alla stanza</a></div>` : ''}
       <form id="jf">
-        <div class="field"><label class="f">Il tuo nome</label><input class="input" name="name" required maxlength="40" value="${esc(store.get('gdt.name') || '')}"></div>
+        <div class="field"><label class="f">Il tuo nome</label><input class="input" name="name" required maxlength="40" list="gdtPlayerNames" autocomplete="off" value="${esc(store.get('gdt.name') || '')}">
+          <div class="hint">Se sei già tra i giocatori dell'app, scegli il tuo nome: i punteggi finiranno nella tua scheda.</div></div>
         <div class="field"><label class="f">Squadra</label>
           <select class="input" name="teamId">
             ${room.teams.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}
@@ -139,6 +199,7 @@
         <button class="btn primary lg block">${icon('door')} Entra nella stanza</button>
       </form>`;
     const jf = document.getElementById('jf');
+    window.GDTPlayers.all();
     const sel = jf.teamId;
     const toggle = () => { document.getElementById('newteam').hidden = sel.value !== ''; };
     if (room.teams.length) sel.value = room.teams[0].id; else sel.value = '';
@@ -146,6 +207,8 @@
     jf.addEventListener('submit', async (e) => {
       e.preventDefault();
       const body = { name: jf.name.value, players: jf.players.value.split('\n') };
+      const prof = window.GDTPlayers.byName(jf.name.value);
+      if (prof) body.profileId = prof.id;
       if (sel.value === '') {
         if (!jf.teamName.value.trim()) { toast('Scrivi il nome della squadra', 'err'); return; }
         body.teamName = jf.teamName.value;
@@ -170,12 +233,28 @@
   async function gameScreen(gameId) {
     $app.innerHTML = skeleton('block', 5);
     try {
-      const saved = store.get(`gdt.local.${gameId}`);
-      const r = await api(`/api/games/${gameId}/local`, { method: 'POST', body: { tableId: saved } });
+      const current = store.get(`gdt.local.${gameId}`);
+      const r = await api(`/api/games/${gameId}/local`, { method: 'POST', body: { tableId: current } });
       store.set(`gdt.local.${gameId}`, r.tableId);
+      saved.add(r.tableId);
       tableScreen({ gameId, tableId: r.tableId, token: null });
     } catch (e) {
       $app.innerHTML = `<div class="empty"><span class="big">${icon('alert')}</span>${esc(e.message)}<br><a class="btn primary" href="#/">Torna ai giochi</a></div>`;
+    }
+  }
+
+  // Riprendi una partita salvata su questo dispositivo
+  async function localScreen(tableId) {
+    $app.innerHTML = skeleton('block', 5);
+    try {
+      const st = await api(`/api/tables/${tableId}`);
+      if (st.type !== 'local') { location.hash = `#/r/${tableId}`; return; }
+      store.set(`gdt.local.${st.gameId}`, tableId);
+      saved.add(tableId);
+      tableScreen({ gameId: st.gameId, tableId, token: null, initial: st });
+    } catch (e) {
+      forgetTable(tableId);
+      $app.innerHTML = `<div class="empty"><span class="big">${icon('alert')}</span>Questa partita non esiste più: è stata terminata o cancellata.<br><a class="btn primary" href="#/">Torna ai giochi</a></div>`;
     }
   }
 
@@ -363,9 +442,12 @@
     function renderHead() {
       $('modeLabel').textContent = isRoom() ? (me().isHost ? 'Stanza multigiocatore · sei il master' : `Stanza multigiocatore · ${me().name}`) : 'Partita su questo dispositivo';
       if (isRoom()) {
-        $('headActions').innerHTML = `${me().isHost ? `<button class="btn primary" data-invite>${icon('qr')} Invita giocatori</button>` : ''}<a class="btn" href="#/g/${esc(game.id)}">${icon('door')} Esci dalla stanza</a>`;
+        $('headActions').innerHTML = me().isHost
+          ? `<button class="btn primary" data-invite>${icon('qr')} Invita giocatori</button><button class="btn" data-match="finish">${icon('trophy')} Termina partita</button><a class="btn" href="#/">${icon('home')} Salva ed esci</a><button class="btn ghost danger" data-match="discard">${icon('trash')} Esci senza salvare</button>`
+          : `<a class="btn" href="#/">${icon('door')} Esci dalla stanza</a>`;
       } else {
-        $('headActions').innerHTML = `<button class="btn primary" id="mkRoom">${icon('users')} Crea stanza multigiocatore</button><button class="btn" id="newGame">${icon('reset')} Nuova partita</button>`;
+        $('headActions').innerHTML = `<button class="btn primary" id="mkRoom">${icon('users')} Crea stanza multigiocatore</button><button class="btn" id="newGame">${icon('reset')} Nuova partita</button>
+          <button class="btn" data-match="finish">${icon('trophy')} Termina partita</button><a class="btn" href="#/">${icon('home')} Salva ed esci</a><button class="btn ghost danger" data-match="discard">${icon('trash')} Esci senza salvare</button>`;
         $('mkRoom').onclick = createRoom;
         $('newGame').onclick = newLocalGame;
       }
@@ -380,7 +462,77 @@
         </div>`;
       } else $('roomstrip').innerHTML = '';
     }
-    root.addEventListener('click', (e) => { if (e.target.closest('[data-invite]')) showInvite(); });
+    root.addEventListener('click', (e) => {
+      if (e.target.closest('[data-invite]')) showInvite();
+      const mb = e.target.closest('[data-match]');
+      if (mb) { if (mb.dataset.match === 'finish') finishMatch(); else discardMatch(); }
+    });
+
+    // ---- Partita: salva, termina, esci senza salvare ----
+    let ending = false;
+    const hasPlay = () => st && (st.players.length || st.teams.length || st.history.some((e) => e.type !== 'system' && e.type !== 'join'));
+    function saveNow(beacon) {
+      if (ending || !st) return;
+      const url = `/api/tables/${tableId}/save${tq}`;
+      try {
+        if (beacon && navigator.sendBeacon) navigator.sendBeacon(url, '');
+        else fetch(url, { method: 'POST', keepalive: true }).catch(() => {});
+      } catch { /* offline */ }
+    }
+    function rankPreview() {
+      const gridPending = st.grid && st.grid.status !== 'final' && Object.values(st.grid.scores || {}).some(Boolean);
+      const pts = (x) => x.score + (gridPending ? (st.grid.scores[x.id] || 0) : 0);
+      const ranked = [...st.teams, ...st.players.filter((p) => !p.teamId || !st.teams.some((t) => t.id === p.teamId))].sort((a, b) => pts(b) - pts(a));
+      if (!ranked.length) return '<p class="muted">Non ci sono giocatori: la partita verrà chiusa senza registrare punteggi.</p>';
+      return `<ol class="res-list">${ranked.map((x, i) => `<li class="${i === 0 ? 'win' : ''}" style="--c:${esc(x.color || '#888')}"><span class="res-rank">${i && pts(ranked[i - 1]) === pts(x) ? '=' : `${i + 1}°`}</span><span class="grow"><b>${esc(x.name)}</b>${st.teams.includes(x) ? `<small>${st.players.filter((p) => p.teamId === x.id).map((p) => esc(p.name)).join(', ')}</small>` : ''}</span><b class="res-pts">${esc(pts(x))}</b></li>`).join('')}</ol>
+        ${gridPending ? '<p class="small muted">Comprende i punti della Griglia condivisa in corso.</p>' : ''}`;
+    }
+    function finishMatch() {
+      const m = modal({
+        title: 'Termina la partita',
+        body: `${rankPreview()}<p class="small muted">I punteggi vengono salvati nella scheda di ogni giocatore, per <b>${esc(game.name)}</b>. Dopo non si potrà più giocare questa partita.</p>`,
+        footer: `<button class="btn" data-close>Annulla</button><button class="btn primary" id="doFinish">${icon('trophy')} Termina e salva i punteggi</button>`,
+      });
+      m.el.querySelector('#doFinish').onclick = async () => {
+        try {
+          const res = await api(`/api/tables/${tableId}/finish${tq}`, { method: 'POST' });
+          ending = true;
+          m.close();
+          forgetTable(tableId, game.id);
+          location.hash = '#/';
+          setTimeout(() => window.GDTPlayers.showResults(res), 150);
+        } catch (e) { toast(e.message, 'err'); }
+      };
+    }
+    async function discardMatch() {
+      const msg = isRoom()
+        ? 'Uscire senza salvare? La stanza viene chiusa per tutti e punteggi, giocatori della partita e cronologia vengono cancellati: non finiscono nelle statistiche dei giocatori.'
+        : 'Uscire senza salvare? Punteggi, giocatori della partita, squadre e cronologia vengono cancellati: non finiscono nelle statistiche dei giocatori.';
+      if (!(await confirmBox(msg, 'Esci senza salvare'))) return;
+      try {
+        await api(`/api/tables/${tableId}/discard${tq}`, { method: 'POST' });
+      } catch (e) { if (!/non trovata/i.test(e.message)) { toast(e.message, 'err'); return; } }
+      ending = true;
+      forgetTable(tableId, game.id);
+      location.hash = '#/';
+      setTimeout(() => toast('Partita cancellata: non è stato salvato niente', 'ok'), 150);
+    }
+    // In stanza: il master ha terminato o cancellato la partita
+    function onEnded() {
+      if (ending) return;
+      ending = true;
+      forgetTable(tableId, game.id);
+      if (es) es.close();
+      closed = true;
+      const done = st.ended === 'finished';
+      const m = modal({
+        title: done ? 'Partita terminata' : 'Partita chiusa',
+        body: `<p style="margin-top:0">${done ? 'Il master ha terminato la partita: i punteggi sono stati salvati nelle schede dei giocatori.' : 'Il master ha chiuso la partita senza salvare.'}</p>`,
+        footer: `${done ? `<button class="btn" id="seeRes">${icon('trophy')} Vedi risultati</button>` : ''}<a class="btn primary" href="#/" data-close>Torna ai giochi</a>`,
+      });
+      const b = m.el.querySelector('#seeRes');
+      if (b) b.onclick = async () => { m.close(); location.hash = '#/'; try { window.GDTPlayers.showResults(await api(`/api/matches/${tableId}`)); } catch (e) { toast(e.message, 'err'); } };
+    }
     $('invite2').onclick = showInvite;
 
     function joinUrl() {
@@ -427,9 +579,13 @@
     }
 
     async function newLocalGame() {
-      if (!(await confirmBox('Iniziare una nuova partita? Mazzi, dadi, squadre, punteggi e cronologia ripartono da zero.', 'Nuova partita'))) return;
+      const msg = hasPlay() ? 'Iniziare una nuova partita? Questa resta salvata: la ritrovi nella home, in «Partite in corso».' : 'Iniziare una nuova partita? Mazzi, dadi, squadre, punteggi e cronologia ripartono da zero.';
+      if (!(await confirmBox(msg, 'Nuova partita', false))) return;
+      saveNow();
+      if (!hasPlay()) { ending = true; api(`/api/tables/${tableId}/discard`, { method: 'POST' }).catch(() => {}); saved.del(tableId); }
       const r = await api(`/api/games/${game.id}/local`, { method: 'POST', body: { fresh: true } });
       store.set(`gdt.local.${game.id}`, r.tableId);
+      saved.add(r.tableId);
       router();
     }
 
@@ -726,17 +882,34 @@
       if (!$('scoreForms').dataset.built || $('scoreForms').dataset.teams !== teams.map((t) => t.id + t.name).join()) {
         $('scoreForms').dataset.built = '1';
         $('scoreForms').dataset.teams = teams.map((t) => t.id + t.name).join();
-        $('scoreForms').innerHTML = `<div class="row" style="align-items:flex-start">
+        $('scoreForms').innerHTML = `<div class="row" style="align-items:center;margin-bottom:.6rem">
+          <button class="btn primary" id="pickPl" type="button">${icon('users')} Aggiungi giocatori</button>
+          <span class="small muted grow">Scegli dalla lista dei giocatori dell'app o creane di nuovi: i punteggi finiranno nelle loro schede.</span></div>
+          <div class="row" style="align-items:flex-start">
           ${manage ? `<form class="ask grow" id="addTeam" style="min-width:220px"><input class="input" name="name" placeholder="Nuova squadra" maxlength="40"><button class="btn navy">${icon('plus')} Squadra</button></form>` : ''}
-          <form class="ask grow" id="addPlayer" style="min-width:260px">
-            <input class="input" name="name" placeholder="Nuovo giocatore" maxlength="40">
+          <form class="ask grow" id="addPlayer" style="min-width:300px">
+            <input class="input" name="name" placeholder="Nuovo giocatore" maxlength="40" list="gdtPlayerNames" autocomplete="off">
             ${teams.length ? `<select class="input" name="teamId" style="max-width:150px">${manage ? '<option value="">Senza squadra</option>' : ''}${teams.filter((t) => manage || t.id === me().teamId).map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select>` : ''}
             <button class="btn navy">${icon('plus')} Giocatore</button></form>
         </div>`;
         const at = $('addTeam');
         if (at) at.onsubmit = async (e) => { e.preventDefault(); if (await act({ type: 'addTeam', name: at.name.value })) at.name.value = ''; };
         const ap = $('addPlayer');
-        ap.onsubmit = async (e) => { e.preventDefault(); if (await act({ type: 'addPlayer', name: ap.name.value, teamId: ap.teamId ? ap.teamId.value : (me().teamId || null) })) ap.name.value = ''; };
+        // Un nome scritto a mano diventa un giocatore dell'app (o si collega a quello con lo stesso nome)
+        ap.onsubmit = async (e) => { e.preventDefault(); if (await act({ type: 'addPlayer', name: ap.name.value, teamId: ap.teamId ? ap.teamId.value : (me().teamId || null) })) { ap.name.value = ''; window.GDTPlayers.all(true); } };
+        window.GDTPlayers.all();
+        $('pickPl').onclick = async () => {
+          const myTeams = teams.filter((t) => manage || t.id === me().teamId);
+          const r = await window.GDTPlayers.pick({
+            title: 'Aggiungi giocatori alla partita',
+            exclude: st.players.map((x) => x.profileId),
+            teams: myTeams.length ? myTeams : null,
+            teamId: ap.teamId ? ap.teamId.value : (me().teamId || ''),
+            allowNoTeam: manage,
+          });
+          if (!r) return;
+          for (const p of r.players) await act({ type: 'addPlayer', profileId: p.profileId, name: p.name, teamId: r.teamId || (manage ? null : me().teamId) || null });
+        };
       }
       $('scoreActions').innerHTML = !isRoom() ? `<button class="btn sm danger" id="zeroScores">${icon('reset')} Azzera punteggi</button>` : '';
       if ($('zeroScores')) $('zeroScores').onclick = async () => {
@@ -1031,6 +1204,7 @@
     function apply(next) {
       const prev = st;
       st = next;
+      if (st.ended) { onEnded(); return; }
       syncCustomDefs();
       const lastId = prev ? (prev.history[prev.history.length - 1] || {}).id || 0 : null;
       const fresh = lastSeen === null ? [] : st.history.filter((e) => e.id > lastSeen);
@@ -1067,7 +1241,7 @@
       canBuildDeck, buildDeckDialog, dissolveDeck,
       usableDice,
       canRoll: () => !isRoom() || me().isHost || st.rules.playersCanRoll,
-      showInvite, createRoom, newLocalGame,
+      showInvite, createRoom, newLocalGame, finishMatch, discardMatch,
       actingAs: () => actingAs,
       setActingAs: (v) => { actingAs = v; renderTurn(); },
       bottom: $bottom,
@@ -1075,15 +1249,15 @@
       showMaterials: () => showMaterials(false),
     });
     $('stageBack').onclick = () => stage.backToStage();
-    gridUi = window.GDTGrid({ el: $('gridView'), st: () => st, act, setTab, config: () => gridCfg, isRoom, me, showInvite, cards, deckDefs });
+    gridUi = window.GDTGrid({ el: $('gridView'), st: () => st, act, setTab, config: () => gridCfg, isRoom, me, showInvite, cards, deckDefs, pickPlayers: window.GDTPlayers.pick });
 
     // Stato iniziale e aggiornamenti in tempo reale
+    let es = null;
+    let closed = false;
     if (!st) st = await api(`/api/tables/${tableId}${tq}`);
     apply(st);
     measureDecks().then((n) => { if (n.some(Boolean) && !closed) { renderDecks(); renderHistory(); stage.render(); } });
     if (materials.length && game.showMaterials !== false && !store.get(`gdt.mat.hide.${tableId}`)) showMaterials(true);
-    let es = null;
-    let closed = false;
     function connect() {
       if (closed) return;
       es = new EventSource(`/api/tables/${tableId}/events${tq}`);
@@ -1095,7 +1269,16 @@
     connect();
     const onVis = () => { if (!document.hidden && es && es.readyState === EventSource.CLOSED) connect(); };
     document.addEventListener('visibilitychange', onVis);
-    cleanup = () => { closed = true; document.body.classList.remove('grid-on'); if (gridUi) gridUi.destroy(); if (stage) stage.destroy(); if (es) es.close(); document.removeEventListener('visibilitychange', onVis); document.title = meta.appTitle || 'GDT Pocket'; };
+    const onHide = () => saveNow(true);
+    window.addEventListener('pagehide', onHide);
+    cleanup = () => {
+      window.removeEventListener('pagehide', onHide);
+      // Uscendo dalla partita (anche tornando alla home) si salva
+      if (!ending && hasPlay()) {
+        saveNow();
+        if (location.hash.replace(/^#\/?/, '') === '') setTimeout(() => toast('Partita salvata: la ritrovi in «Partite in corso»', 'ok', 3500), 120);
+      }
+      closed = true; document.body.classList.remove('grid-on'); if (gridUi) gridUi.destroy(); if (stage) stage.destroy(); if (es) es.close(); document.removeEventListener('visibilitychange', onVis); document.title = meta.appTitle || 'GDT Pocket'; };
   }
 
   // ---------- Visualizzatore manuali (PDF con pdf.js, immagini) ----------
