@@ -341,7 +341,7 @@
           <div class="field"><label class="f">Numero di round</label><input class="input" type="number" data-k="rounds" min="1" max="20" value="${esc(c.rounds)}"></div>
         </div>
         <div class="small muted" data-info></div>
-        <p class="small muted">La parola di ogni carta è il suo <b>nome</b>. Nel mazzo puoi caricare immagini (il nome del file diventa la parola) oppure usare <b>Aggiungi parole</b>. Le carte con lo stesso testo contano come una sola parola.</p>`,
+        <p class="small muted">Se le carte del mazzo hanno un'immagine, i giocatori pescano e vedono la <b>carta</b> (anche nella griglia); le carte solo testo, create con <b>Aggiungi parole</b>, mostrano la parola. Due carte con lo stesso nome contano come una sola.</p>`,
       info: (c, g) => {
         const d = g.decks.find((x) => x.id === c.deckId);
         if (!d) return `${icon('alert')} Crea prima un mazzo con le parole nella scheda Mazzi.`;

@@ -56,7 +56,7 @@ test('griglia condivisa: 6 giocatori in due squadre da 3, quattro round', () => 
   // Parole tutte distinte anche con doppioni nel mazzo
   assert.strictEqual(new Set(t.grid.tiles.map((x) => x.word.trim().toLowerCase())).size, 12);
   // All'apertura tutte le carte hanno la stessa forma: nessun indizio nella vista
-  assert.ok(g.tiles.every((x) => Object.keys(x).sort().join() === 'id,out,word'));
+  assert.ok(g.tiles.every((x) => Object.keys(x).sort().join() === 'cardId,id,out,word'));
   assert.strictEqual(g.turnTeam, 0);
 
   // Prima squadra elimina un'esca: +1

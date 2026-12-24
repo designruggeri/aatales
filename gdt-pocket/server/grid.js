@@ -288,8 +288,8 @@ module.exports = function makeGrid({ shuffle, uid, log, fail }) {
       elim: g.elim,
       reveal: g.reveal,
       history: g.history,
-      assign: g.assign.map((x, i) => ({ playerId: x.playerId, name: x.name, teamId: x.teamId, word: canSee(x, i) ? x.word : null })),
-      tiles: g.tiles.map((x) => (x.out || open ? { id: x.id, word: x.word, kind: x.kind, playerId: x.playerId, out: x.out } : { id: x.id, word: x.word, out: null })),
+      assign: g.assign.map((x, i) => (canSee(x, i) ? { playerId: x.playerId, name: x.name, teamId: x.teamId, word: x.word, cardId: x.cardId } : { playerId: x.playerId, name: x.name, teamId: x.teamId, word: null })),
+      tiles: g.tiles.map((x) => (x.out || open ? { id: x.id, word: x.word, cardId: x.cardId, kind: x.kind, playerId: x.playerId, out: x.out } : { id: x.id, word: x.word, cardId: x.cardId, out: null })),
       last: g.last,
     };
   }

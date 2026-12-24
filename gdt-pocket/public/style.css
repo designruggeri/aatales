@@ -797,3 +797,34 @@ body.stage-on .toasts { bottom: auto; top: calc(env(safe-area-inset-top) + 62px)
   .st-track.n2 { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.6fr) minmax(0, 1fr); }
   .st-track.n2 .st-spot + .st-spot { border-left: 0; border-top: 1px dashed rgba(38, 33, 61, .14); }
 }
+
+/* ---------- Griglia condivisa con le immagini delle carte ---------- */
+.sg-pile { position: relative; display: block; width: min(44vw, 180px, calc(34vh * 5 / 7)); aspect-ratio: 5 / 7; margin: 1.2rem auto .4rem; border: 0; padding: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.sg-pilecard { position: absolute; inset: 0; border-radius: 12px; background: var(--blue); box-shadow: 0 8px 20px rgba(20, 16, 40, .25); overflow: hidden; }
+.sg-pilecard.b3 { transform: translate(8px, 8px) rotate(4deg); opacity: .55; }
+.sg-pilecard.b2 { transform: translate(4px, 4px) rotate(2deg); opacity: .8; }
+.sg-pilecard.top { transition: transform .2s var(--ease); }
+.sg-pile:hover .sg-pilecard.top { transform: translateY(-4px) rotate(-1.5deg); }
+.sg-pile:active .sg-pilecard.top { transform: scale(.97); }
+.sg-pilecard img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sg-backart { position: absolute; inset: 0; background: radial-gradient(circle at 30% 28%, var(--pink) 0 16%, transparent 17%), linear-gradient(135deg, transparent 58%, var(--yellow) 58% 66%, transparent 66%), radial-gradient(circle, rgba(255, 255, 255, .2) 1.5px, transparent 2px) 0 0 / 14px 14px, var(--blue); }
+.sg-pilehint { display: flex; align-items: center; justify-content: center; gap: .35rem; font-weight: 700; color: var(--ink-2); margin-bottom: .6rem; }
+.sg-pilehint .ico { width: 18px; height: 18px; }
+.sg-cardbox { margin: .8rem auto .5rem; width: min(70vw, 320px); perspective: 1000px; }
+.sg-cardbox img { width: auto; max-width: 100%; max-height: 38vh; object-fit: contain; border-radius: 14px; background: #FFFDF8; box-shadow: 0 14px 34px rgba(20, 16, 40, .3); display: block; margin: 0 auto; animation: sgFlipIn .45s var(--ease) both; }
+.sg-cardbox.sm { width: min(50vw, 200px); }
+.sg-cardbox.sm img { max-height: 32vh; }
+@keyframes sgFlipIn { from { transform: rotateY(90deg) scale(.9); } to { transform: none; } }
+.sg-grid.imgs { grid-template-columns: repeat(auto-fill, minmax(min(25vw, 120px), 1fr)); gap: .45rem; }
+.sg-grid.imgs .sg-tile { padding: .35rem; min-height: 0; gap: .3rem; }
+.sg-timg { width: 100%; aspect-ratio: 5 / 7; object-fit: contain; border-radius: 8px; background: #FFFDF8; display: block; pointer-events: none; }
+.sg-tile.out .sg-timg { opacity: .45; filter: grayscale(.6); }
+.sg-tile.out .res { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--surface); padding: .2rem .5rem; border-radius: 999px; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
+.sg-grid:not(.imgs) .sg-tile.out .res { position: static; transform: none; background: none; box-shadow: none; padding: 0; }
+.sg-fb-img { margin: .2rem auto .4rem; width: 96px; }
+.sg-fb-img img { width: 100%; aspect-ratio: 5 / 7; object-fit: contain; border-radius: 8px; background: #FFFDF8; box-shadow: 0 4px 12px rgba(0, 0, 0, .2); }
+.sg-reveal-list li.has-img { grid-template-columns: 56px 1fr; align-items: center; column-gap: .7rem; }
+.sg-reveal-list li.has-img img { grid-row: span 2; width: 56px; aspect-ratio: 5 / 7; object-fit: contain; border-radius: 6px; background: #FFFDF8; }
+.sg-decoys span.img { padding: 0; border-radius: 8px; overflow: hidden; width: 64px; background: #FFFDF8; }
+.sg-decoys span.img img { width: 100%; aspect-ratio: 5 / 7; object-fit: contain; display: block; }
+.sg-decoys span.img.gone { opacity: .4; }

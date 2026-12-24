@@ -1,20 +1,20 @@
 // GDT Pocket — «Griglia condivisa» per giochi di disegno e deduzione.
 // Due modi: un solo smartphone passato tra i giocatori (partita su questo
 // dispositivo) oppure un telefono per giocatore nella stessa stanza.
-// I disegni si fanno sulle plance fisiche; qui ci sono parole segrete, timer,
+// I disegni si fanno sulle plance fisiche; qui ci sono carte segrete, timer,
 // griglia, turni e punteggio.
 (function () {
   const { esc, icon, confirmBox } = window.GDT;
 
   window.GDTGrid = function GDTGrid(ctx) {
     const { el, st, act, setTab } = ctx;
-    let shown = null; // step in cui la parola è scoperta
-    let hiding = null; // step la cui parola è appena stata nascosta
+    let shown = null; // step in cui la carta è scoperta
+    let hiding = null; // step la cui carta è appena stata nascosta
     let busy = false; // un'azione è in volo: ignora altri tocchi
     let timer = null;
     let deadline = { step: null, at: 0 };
     let opened = null; // step per cui la griglia è già stata richiesta
-    let peek = null; // in stanza: round in cui si sta rivedendo la propria parola mentre si disegna
+    let peek = null; // in stanza: round in cui si sta rivedendo la propria carta mentre si disegna
 
     // Stanza: ogni telefono è un giocatore; il master conduce
     const room = () => !!(ctx.isRoom && ctx.isRoom());
@@ -22,9 +22,24 @@
     const isHost = () => !room() || !!me().isHost;
     const canTurn = (g) => isHost() || me().teamId === g.teams[g.turnTeam];
     const inGame = (g) => isHost() || g.teams.includes(me().teamId);
-    const key = (g) => (room() ? `r${g.round}` : g.step); // le conferme degli altri non coprono la mia parola
+    const key = (g) => (room() ? `r${g.round}` : g.step); // le conferme degli altri non coprono la mia carta
 
     const G = () => st().grid;
+    // Le carte si mostrano con la loro immagine; il nome compare solo per le carte solo testo.
+    const cardOf = (id) => (ctx.cards && id && ctx.cards[id.split('~')[0]]) || (ctx.cards && ctx.cards[id]) || null;
+    const imgOf = (x) => { const c = cardOf(x && x.cardId); return c && c.image ? c.image : ''; };
+    const deckBack = () => { const d = ctx.deckDefs && ctx.config && ctx.deckDefs[(ctx.config() || {}).deckId]; return d && d.back ? d.back : ''; };
+    const backHtml = () => (deckBack() ? `<img src="${esc(deckBack())}" alt="" draggable="false">` : '<span class="sg-backart"></span>');
+    // Il mazzo coperto da toccare per pescare la propria carta
+    const pile = (label) => `<button class="sg-pile" data-g="show" aria-label="${esc(label)}"><span class="sg-pilecard b3"></span><span class="sg-pilecard b2"></span><span class="sg-pilecard top">${backHtml()}</span></button>
+      <div class="sg-pilehint">${icon('cards')} ${esc(label)}</div>`;
+    // La carta pescata, girata: immagine grande (o la carta, per le carte solo testo)
+    const shownCard = (x, small) => {
+      const src = imgOf(x);
+      if (!src) return `<div class="sg-word ${small ? 'sm' : ''}" aria-live="polite">${esc(x.word)}</div>`;
+      return `<div class="sg-cardbox ${small ? 'sm' : ''}" aria-live="polite"><img src="${esc(src)}" alt="${esc(x.word)}" draggable="false"></div>`;
+    };
+    const anyImages = (g) => g.tiles.some((x) => imgOf(x));
     const team = (id) => st().teams.find((x) => x.id === id) || { id, name: '?', color: 'var(--line)' };
     const duration = (sec) => {
       const m = Math.floor(sec / 60); const r = sec % 60;
@@ -65,13 +80,13 @@
       const teams = s.teams.filter((tm) => phones.some((p) => p.teamId === tm.id));
       const ready = teams.length >= 2;
       const how = `<ol class="sg-how">
-        <li>Ognuno legge la sua parola segreta sul proprio telefono.</li>
+        <li>Ognuno legge la sua carta segreta sul proprio telefono.</li>
         <li>Parte per tutti il timer di ${duration(cfg.seconds)}: si disegna sulle plance.</li>
-        <li>Le parole disegnate finiscono in una griglia insieme ad altrettante esche, uguale su tutti i telefoni.</li>
-        <li>A turno le squadre eliminano una parola dai loro telefoni: esca <b>+1</b>, parola disegnata <b>−2</b>.</li>
+        <li>Le carte disegnate finiscono in una griglia insieme ad altrettante esche, uguale su tutti i telefoni.</li>
+        <li>A turno le squadre eliminano una carta dai loro telefoni: esca <b>+1</b>, carta disegnata <b>−2</b>.</li>
       </ol><p class="small muted">${cfg.rounds} round; nel round successivo inizia l'altra squadra. Ogni telefono entrato in una squadra è un giocatore.</p>`;
       const list = `<div class="sg-teams">${(teams.length ? teams : s.teams).slice(0, 2).map((tm) => `<div class="sg-tcard" style="--tc:${esc(tm.color)}"><b><i></i>${esc(tm.name)}</b><span>${phones.filter((p) => p.teamId === tm.id).map((p) => esc(p.name) + (p.id === me().id ? ' (tu)' : '')).join(', ') || 'Nessun telefono'}</span></div>`).join('')}</div>`;
-      const mine = me().teamId ? '' : (isHost() ? '' : '<p class="small muted">Sei entrato come spettatore: vedrai la griglia ma non avrai una parola.</p>');
+      const mine = me().teamId ? '' : (isHost() ? '' : '<p class="small muted">Sei entrato come spettatore: vedrai la griglia ma non avrai una carta.</p>');
       if (!isHost()) {
         return `<div class="sg-card sg-setup"><div class="sg-kicker">${icon('users')} Griglia condivisa</div><h2>In attesa del master</h2>${how}${list}${mine}
           <div class="sg-wait">${icon('clock')} La partita parte quando il master la avvia.</div></div>`;
@@ -89,10 +104,10 @@
       const ready = teams.length === 2;
       const cfg = ctx.config();
       const how = `<ol class="sg-how">
-        <li>Il telefono passa di mano: ognuno legge di nascosto la sua parola segreta.</li>
+        <li>Il telefono passa di mano: ognuno legge di nascosto la sua carta segreta.</li>
         <li>Parte il timer di ${duration(cfg.seconds)}: si disegna sulle plance.</li>
-        <li>Le parole disegnate finiscono in una griglia insieme ad altrettante esche.</li>
-        <li>A turno le squadre eliminano una parola: esca <b>+1</b>, parola disegnata <b>−2</b>.</li>
+        <li>Le carte disegnate finiscono in una griglia insieme ad altrettante esche.</li>
+        <li>A turno le squadre eliminano una carta: esca <b>+1</b>, carta disegnata <b>−2</b>.</li>
       </ol><p class="small muted">${cfg.rounds} round; nel round successivo inizia l'altra squadra.</p>`;
       if (ready) {
         return `<div class="sg-card sg-setup"><div class="sg-kicker">${icon('users')} Griglia condivisa</div><h2>Pronti a giocare?</h2>${how}
@@ -111,32 +126,31 @@
           <button class="btn primary lg block">${icon('check')} Inizia la partita</button></form></div>`;
     }
 
-    // ---------- 1. Parole segrete ----------
+    // ---------- 1. Carte segrete ----------
     function roomRevealView(g) {
       const mine = g.assign.find((x) => x.playerId === me().id);
       const done = g.seen.length;
-      const waiting = `<div class="sg-progress"><b>${done}</b> di ${g.assign.length} hanno letto la parola</div>
+      const waiting = `<div class="sg-progress"><b>${done}</b> di ${g.assign.length} hanno letto la carta</div>
         <ul class="sg-seen">${g.assign.map((x) => `<li class="${g.seen.includes(x.playerId) ? 'ok' : ''}" style="--tc:${esc(team(x.teamId).color)}"><i></i>${esc(x.name)}${g.seen.includes(x.playerId) ? icon('check') : '<span class="dots">…</span>'}</li>`).join('')}</ul>`;
       if (mine && !g.seen.includes(mine.playerId) && hiding !== key(g)) {
         const tm = team(mine.teamId);
         const open = shown === key(g) && mine.word;
         return `${top(g)}
           <div class="sg-card sg-reveal" style="--tc:${esc(tm.color)}">
-            <div class="sg-kicker">La tua parola segreta</div>
-            ${open ? `<div class="sg-word" aria-live="polite">${esc(mine.word)}</div>
+            <div class="sg-kicker">La tua carta segreta</div>
+            ${open ? `${shownCard(mine)}
               <p class="small muted">Memorizzala e non farla vedere agli altri. Potrai rivederla mentre disegni.</p>
               <button class="btn navy lg block" data-g="hide">${icon('eyeOff')} Ho memorizzato: nascondi</button>`
             : `<div class="sg-name">${esc(mine.name)}</div><div class="sg-chip"><i></i>${esc(tm.name)}</div>
-              <div class="sg-secret" aria-hidden="true">?</div>
-              <button class="btn primary lg block" data-g="show">Mostra la parola</button>
-              <p class="small muted">Copri lo schermo: la parola è solo tua.</p>`}
+              ${pile('Tocca il mazzo per pescare la tua carta')}
+              <p class="small muted">Copri lo schermo: la carta è solo tua.</p>`}
           </div>`;
       }
       return `${top(g)}
         <div class="sg-card sg-reveal">
-          <div class="sg-kicker">${mine ? 'Parola memorizzata' : 'Parole segrete'}</div>
+          <div class="sg-kicker">${mine ? 'Carta memorizzata' : 'Carte segrete'}</div>
           <div class="sg-secret" aria-hidden="true">${icon(mine ? 'check' : 'eyeOff')}</div>
-          <div class="sg-pass">${mine ? 'Aspettiamo gli altri giocatori' : 'I giocatori stanno leggendo la loro parola'}</div>
+          <div class="sg-pass">${mine ? 'Aspettiamo gli altri giocatori' : 'I giocatori stanno leggendo la loro carta'}</div>
           ${waiting}
           ${isHost() ? `<button class="btn block" data-g="force">${icon('skip')} Avvia il timer comunque</button>` : ''}
         </div>`;
@@ -148,20 +162,19 @@
       const tm = team(cur.teamId);
       const open = shown === g.step && cur.word;
       if (hiding === g.step) {
-        return `${top(g)}<div class="sg-card sg-reveal"><div class="sg-kicker">Parola ${g.reveal + 1} di ${g.assign.length}</div>
-          <div class="sg-secret" aria-hidden="true">${icon('eyeOff')}</div><div class="sg-pass">Parola nascosta</div></div>`;
+        return `${top(g)}<div class="sg-card sg-reveal"><div class="sg-kicker">Carta ${g.reveal + 1} di ${g.assign.length}</div>
+          <div class="sg-secret" aria-hidden="true">${icon('eyeOff')}</div><div class="sg-pass">Carta nascosta</div></div>`;
       }
       return `${top(g)}
         <div class="sg-card sg-reveal" style="--tc:${esc(tm.color)}">
-          <div class="sg-kicker">Parola ${g.reveal + 1} di ${g.assign.length}</div>
-          ${open ? `<div class="sg-pass">La parola di <b>${esc(cur.name)}</b></div>
-            <div class="sg-word" aria-live="polite">${esc(cur.word)}</div>
+          <div class="sg-kicker">Carta ${g.reveal + 1} di ${g.assign.length}</div>
+          ${open ? `<div class="sg-pass">La carta di <b>${esc(cur.name)}</b></div>
+            ${shownCard(cur)}
             <p class="small muted">Memorizzala, poi nascondila prima di passare il telefono.</p>
             <button class="btn navy lg block" data-g="hide">${icon('eyeOff')} Nascondi e passa il telefono</button>`
           : `<div class="sg-pass">${icon('phone')} Passa il telefono a</div>
             <div class="sg-name">${esc(cur.name)}</div><div class="sg-chip"><i></i>${esc(tm.name)}</div>
-            <div class="sg-secret" aria-hidden="true">?</div>
-            <button class="btn primary lg block" data-g="show">Mostra la parola</button>
+            ${pile(`${cur.name}, tocca il mazzo per pescare`)}
             <p class="small muted">Solo ${esc(cur.name)} deve guardare lo schermo.</p>`}
           <div class="sg-dots">${g.assign.map((x, i) => `<span class="${i < g.reveal ? 'done' : i === g.reveal ? 'cur' : ''}" style="--tc:${esc(team(x.teamId).color)}"></span>`).join('')}</div>
         </div>`;
@@ -173,19 +186,19 @@
         <div class="sg-card sg-timer">
           <div class="sg-kicker">${icon('pencil')} Si disegna sulle plance</div>
           <div class="sg-clock" id="sgClock" style="--p:1"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle class="arc" cx="60" cy="60" r="52" pathLength="100"/></svg><span id="sgTime">--:--</span></div>
-          <p class="muted">Quando il tempo finisce si apre la griglia con le parole disegnate e le esche.</p>
+          <p class="muted">Quando il tempo finisce si apre la griglia con le carte disegnate e le esche.</p>
           ${myWord(g)}
           ${isHost() ? `<button class="btn block" data-g="open">${icon('skip')} Abbiamo finito: apri la griglia</button>` : ''}
         </div>`;
     }
-    // In stanza ognuno può rivedere la sua parola mentre disegna
+    // In stanza ognuno può rivedere la sua carta mentre disegna
     function myWord(g) {
       if (!room()) return '';
       const mine = g.assign.find((x) => x.playerId === me().id && x.word);
       if (!mine) return '';
       return peek === key(g)
-        ? `<div class="sg-word sm">${esc(mine.word)}</div><button class="btn block" data-g="unpeek">${icon('eyeOff')} Nascondi la mia parola</button>`
-        : `<button class="btn block" data-g="peek">${icon('search')} Rivedi la mia parola</button>`;
+        ? `${shownCard(mine, true)}<button class="btn block" data-g="unpeek">${icon('eyeOff')} Nascondi la mia carta</button>`
+        : `<button class="btn block" data-g="peek">${icon('search')} Rivedi la mia carta</button>`;
     }
     function tick() {
       const g = G();
@@ -225,12 +238,12 @@
       const fb = g.status === 'feedback' && g.last;
       return `${top(g, `<span class="sg-elim">Eliminate <b>${g.elim}</b> di ${g.decoys}</span>`)}
         <div class="sg-sticky">${scoreBar(g, { turn: true })}
-          <div class="sg-banner" style="--tc:${esc(tm.color)}">${fb ? 'Riscontro' : canTurn(g) ? `Tocca a <b>${esc(tm.name)}</b>: eliminate una parola che nessuno ha disegnato` : `Tocca a <b>${esc(tm.name)}</b>: aspettate la loro scelta`}</div></div>
-        <div class="sg-grid ${fb ? 'locked' : ''} ${!fb && !canTurn(g) ? 'waiting' : ''}" role="list">${g.tiles.map((x) => {
+          <div class="sg-banner" style="--tc:${esc(tm.color)}">${fb ? 'Riscontro' : canTurn(g) ? `Tocca a <b>${esc(tm.name)}</b>: eliminate una carta che nessuno ha disegnato` : `Tocca a <b>${esc(tm.name)}</b>: aspettate la loro scelta`}</div></div>
+        <div class="sg-grid ${anyImages(g) ? 'imgs' : ''} ${fb ? 'locked' : ''} ${!fb && !canTurn(g) ? 'waiting' : ''}" role="list">${g.tiles.map((x) => {
           const out = x.out;
           const cls = out ? `out ${out.correct ? 'ok' : 'bad'}` : '';
-          return `<button class="sg-tile ${cls} ${fb && g.last.tileId === x.id ? 'last' : ''}" data-tile="${esc(x.id)}" role="listitem" ${out || fb || !canTurn(g) ? 'disabled' : ''} aria-label="${esc(x.word)}${out ? (out.correct ? ': esca eliminata' : ': parola disegnata') : ''}">
-            <span class="w">${esc(x.word)}</span>${out ? `<span class="res">${out.correct ? `${icon('check')} esca` : `${icon('x')} disegnata`}</span>` : ''}</button>`;
+          return `<button class="sg-tile ${cls} ${fb && g.last.tileId === x.id ? 'last' : ''}" data-tile="${esc(x.id)}" role="listitem" ${out || fb || !canTurn(g) ? 'disabled' : ''} aria-label="${esc(x.word)}${out ? (out.correct ? ': esca eliminata' : ': carta disegnata') : ''}">
+            ${imgOf(x) ? `<img class="sg-timg" src="${esc(imgOf(x))}" alt="" loading="lazy" draggable="false">` : `<span class="w">${esc(x.word)}</span>`}${out ? `<span class="res">${out.correct ? `${icon('check')} esca` : `${icon('x')} disegnata`}</span>` : ''}</button>`;
         }).join('')}</div>
         ${fb ? `<div class="sg-feedback-pad"></div>${feedbackSheet(g)}` : ''}`;
     }
@@ -238,8 +251,8 @@
       const l = g.last;
       return `<div class="sg-feedback ${l.correct ? 'ok' : 'bad'}" role="status">
         <div class="sg-fb-icon">${icon(l.correct ? 'check' : 'x')}</div>
-        <div class="sg-fb-word">“${esc(l.word)}”</div>
-        <div class="sg-fb-msg">${l.correct ? 'Esatto! Era un’esca. +1 punto.' : 'Era una parola disegnata. −2 punti.'}</div>
+        ${(() => { const tl = g.tiles.find((y) => y.id === l.tileId); return tl && imgOf(tl) ? `<div class="sg-fb-img"><img src="${esc(imgOf(tl))}" alt="${esc(l.word)}"></div>` : `<div class="sg-fb-word">“${esc(l.word)}”</div>`; })()}
+        <div class="sg-fb-msg">${l.correct ? 'Esatto! Era un’esca. +1 punto.' : 'Era una carta disegnata. −2 punti.'}</div>
         ${scoreBar(g)}
         ${canTurn(g) ? `<button class="btn primary lg block" data-g="pass">${icon('chevronRight')} Passa il turno</button>`
           : `<div class="sg-wait">${icon('clock')} In attesa che ${esc(team(l.teamId).name)} passi il turno</div>`}
@@ -256,14 +269,14 @@
         <div class="sg-card sg-summary">
           <div class="sg-kicker">${icon('check')} Fine del round ${g.round}</div>
           ${scoreBar(g)}
-          <h3>Le parole disegnate</h3>
+          <h3>Le carte disegnate</h3>
           <ul class="sg-reveal-list">${g.assign.map((x) => {
             const tile = g.tiles.find((y) => y.playerId === x.playerId);
             const out = tile && tile.out;
-            return `<li style="--tc:${esc(team(x.teamId).color)}"><b>${esc(x.word)}</b><span><i></i>${esc(x.name)} · ${esc(team(x.teamId).name)}</span>${out ? `<em class="bad">eliminata da ${esc(team(out.teamId).name)}</em>` : ''}</li>`;
+            return `<li style="--tc:${esc(team(x.teamId).color)}" class="${imgOf(x) ? 'has-img' : ''}">${imgOf(x) ? `<img src="${esc(imgOf(x))}" alt="${esc(x.word)}">` : `<b>${esc(x.word)}</b>`}<span><i></i>${esc(x.name)} · ${esc(team(x.teamId).name)}</span>${out ? `<em class="bad">eliminata da ${esc(team(out.teamId).name)}</em>` : ''}</li>`;
           }).join('')}</ul>
           <h3>Le esche</h3>
-          <div class="sg-decoys">${decoys.map((x) => `<span class="${x.out ? 'gone' : ''}">${esc(x.word)}</span>`).join('')}</div>
+          <div class="sg-decoys">${decoys.map((x) => (imgOf(x) ? `<span class="img ${x.out ? 'gone' : ''}"><img src="${esc(imgOf(x))}" alt="${esc(x.word)}"></span>` : `<span class="${x.out ? 'gone' : ''}">${esc(x.word)}</span>`)).join('')}</div>
           ${inGame(g) ? `<button class="btn primary lg block" data-g="next">${last ? `${icon('trophy')} Vedi il risultato finale` : `${icon('chevronRight')} Round ${g.round + 1}: inizia ${esc(next.name)}`}</button>`
           : `<div class="sg-wait">${icon('clock')} In attesa dei giocatori</div>`}
         </div>`;
@@ -285,6 +298,7 @@
     }
 
     // ---------- Disegno della schermata ----------
+    let lastScreen = null;
     let lastHtml = '';
     function render() {
       const g = G();
@@ -300,7 +314,12 @@
       if (html === lastHtml && el.firstChild) return;
       lastHtml = html;
       stopTimer();
+      // Cambio di schermata (nuovo giocatore, griglia, fine round): si riparte dall'alto.
+      const screen = g ? `${g.status}:${g.status === 'reveal' ? `${g.reveal}:${shown === key(g)}` : g.status === 'feedback' || g.status === 'grid' ? 'grid' : g.round}` : 'setup';
+      const moved = screen !== lastScreen;
+      lastScreen = screen;
       el.innerHTML = html;
+      if (moved && el.offsetParent) window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + window.scrollY - 70));
       if (g && g.status === 'drawing') {
         if (deadline.step !== g.step) deadline = { step: g.step, at: Date.now() + (g.remaining == null ? g.seconds * 1000 : g.remaining) };
         tick();
@@ -341,10 +360,10 @@
         case 'unpeek': peek = null; return render();
         case 'invite': return ctx.showInvite && ctx.showInvite();
         case 'force':
-          if (await confirmBox(`Far partire il timer per tutti? ${g.assign.length - g.seen.length} giocatori non hanno ancora confermato la parola.`, 'Avvia il timer', false)) send({ type: 'gridSeen', all: true });
+          if (await confirmBox(`Far partire il timer per tutti? ${g.assign.length - g.seen.length} giocatori non hanno ancora confermato la carta.`, 'Avvia il timer', false)) send({ type: 'gridSeen', all: true });
           return;
         case 'hide':
-          // Prima si copre la parola, poi si avvisa il server: durante il passaggio non resta visibile
+          // Prima si copre la carta, poi si avvisa il server: durante il passaggio non resta visibile
           shown = null;
           hiding = key(g);
           render();

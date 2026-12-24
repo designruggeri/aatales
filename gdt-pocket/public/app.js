@@ -1075,7 +1075,7 @@
       showMaterials: () => showMaterials(false),
     });
     $('stageBack').onclick = () => stage.backToStage();
-    gridUi = window.GDTGrid({ el: $('gridView'), st: () => st, act, setTab, config: () => gridCfg, isRoom, me, showInvite });
+    gridUi = window.GDTGrid({ el: $('gridView'), st: () => st, act, setTab, config: () => gridCfg, isRoom, me, showInvite, cards, deckDefs });
 
     // Stato iniziale e aggiornamenti in tempo reale
     if (!st) st = await api(`/api/tables/${tableId}${tq}`);
