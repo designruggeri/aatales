@@ -480,7 +480,7 @@
         const first = src[0] || {};
         deckDefs[s.deckId] = {
           id: s.deckId, custom: true, name: s.custom.name, total: s.custom.size,
-          back: backs.length === 1 ? backs[0] : '', ratio: first.ratio, ar: first.ar || deckAr(first.id),
+          back: backs.length === 1 ? backs[0] : '', faceUp: src.length > 0 && src.every((d) => d.faceUp), ratio: first.ratio, ar: first.ar || deckAr(first.id),
           description: `Mazzo di gioco: ${s.custom.parts.map((p) => `${p.count} da “${(deckDefs[p.deckId] || {}).name || '?'}”`).join(', ')}`,
           cards: [],
         };
@@ -533,7 +533,7 @@
       const x = cards[c.cardId];
       return x && x.backImage ? `<img class="card-img" src="${esc(x.backImage)}" alt="Retro di ${esc(x.name)}" ${extra}>` : backImg(deckId, extra);
     }
-    const canFlip = (c) => !!game.faceUpDraw || !!(cards[c.cardId] && cards[c.cardId].backImage);
+    const canFlip = (c, deckId) => !!(deckDefs[deckId] || {}).faceUp || !!(cards[c.cardId] && cards[c.cardId].backImage);
     function drawnSlide(c, deckId) {
       const x = cards[c.cardId];
       const b = x.backImage || (deckDefs[deckId] || {}).back;
@@ -597,7 +597,7 @@
             <div class="drawn-list">${s.drawn.map((c) => `<div class="drawn-card">
               ${c.hidden ? backImg(s.deckId) : drawnImg(c, s.deckId, `data-zoom="${esc(c.uid)}"`)}
               <div class="who" title="${esc(c.by)} · ${fmtTime(c.at)}">${esc(c.by)} · ${fmtTime(c.at).slice(0, 5)}</div>
-              ${can && !c.hidden ? `<div class="acts"><button class="btn" data-a="discard" data-uid="${esc(c.uid)}" title="Scarta">Scarta</button>${canFlip(c) ? `<button class="btn" data-a="flip" data-uid="${esc(c.uid)}" title="${c.flipped ? 'Rigira sul fronte' : 'Gira sul retro'}">${c.flipped ? 'Rigira' : 'Gira'}</button>` : ''}<button class="btn" data-a="returnTop" data-uid="${esc(c.uid)}" title="Rimetti in cima al mazzo" aria-label="Rimetti in cima al mazzo">${icon('toTop')}</button></div>` : ''}
+              ${can && !c.hidden ? `<div class="acts"><button class="btn" data-a="discard" data-uid="${esc(c.uid)}" title="Scarta">Scarta</button>${canFlip(c, s.deckId) ? `<button class="btn" data-a="flip" data-uid="${esc(c.uid)}" title="${c.flipped ? 'Rigira sul fronte' : 'Gira sul retro'}">${c.flipped ? 'Rigira' : 'Gira'}</button>` : ''}<button class="btn" data-a="returnTop" data-uid="${esc(c.uid)}" title="Rimetti in cima al mazzo" aria-label="Rimetti in cima al mazzo">${icon('toTop')}</button></div>` : ''}
             </div>`).join('')}</div>
           </div>` : ''}
         </div>`;
@@ -910,7 +910,7 @@
         title: 'Componenti necessari per giocare',
         body: `${game.materialsNote ? `<p class="mat-note">${esc(game.materialsNote)}</p>` : `<p class="mat-note">Oltre a quello che trovi nell'app, per giocare a <b>${esc(game.name)}</b> ti serve:</p>`}
           <ul class="mat-check">${materials.map((x, i) => `<li><label><input type="checkbox" data-mat="${esc(matId(x, i))}" ${checked.has(matId(x, i)) ? 'checked' : ''}><span class="box">${icon('check')}</span>
-            ${x.qty ? `<span class="qty">${esc(x.qty)}</span>` : ''}<span class="txt"><b>${esc(x.text)}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}</span></label></li>`).join('')}</ul>
+            ${x.qty ? `<span class="qty">${esc(x.qty)}</span>` : ''}<span class="txt"><b>${esc(x.text)}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}</span>${x.pnp ? `<span class="pnp-tag" title="Print & Play: già stampato e pronto">${icon('check')} PnP</span>` : ''}</label></li>`).join('')}</ul>
           <div class="mat-progress"><div class="bar"><i></i></div><span></span></div>`,
         footer: `${startup ? `<label class="check small" style="margin-right:auto"><input type="checkbox" id="matHide"> Non mostrare più all'avvio di questa partita</label>` : '<button class="btn ghost sm" id="matReset" style="margin-right:auto">Togli tutte le spunte</button>'}<button class="btn primary" data-close>${startup ? `${icon('check')} Pronti, si gioca!` : 'Chiudi'}</button>`,
         onClose: () => { const h = m.el.querySelector('#matHide'); if (h && h.checked) store.set(`gdt.mat.hide.${tableId}`, '1'); renderManuals(); },

@@ -94,7 +94,8 @@ Se il gioco ha la griglia condivisa attiva, la partita su questo dispositivo si 
 ### Mazzi di gioco e carte a faccia in su
 
 - **Crea mazzo di gioco** (riquadro «Mazzi di carte», o menu del mazzo su smartphone): scegli quante carte pescare coperte da ogni mazzo; formano un nuovo mazzo mescolato. «Sciogli» rimette le carte nei mazzi d'origine. Nelle stanze lo fa solo il master.
-- **Pesca a faccia in su** (CMS → Dettagli del gioco): la carta pescata compare subito ingrandita, senza girarsi. Toccandola, dopo una conferma, si gira sul retro; si può rigirare o scartare.
+- **Pesca a faccia in su** (CMS → Mazzi, spunta «Faccia in su» per ogni mazzo): la carta pescata compare subito ingrandita, senza girarsi. Toccandola, dopo una conferma, si gira sul retro; si può rigirare o scartare.
+- **PnP** (CMS → Componenti): il pulsante «PnP» segna un componente già stampato e pronto; nell'app compare l'etichetta «PnP».
 - **Retro di ogni carta**: nel mazzo carica insieme `12.png` e `12b.png` (anche `12 retro`, `12_back`): il CMS abbina il retro alla carta «12». Si può anche caricare o togliere il retro di una singola carta.
 
 ## Ricerca AI

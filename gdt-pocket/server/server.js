@@ -32,6 +32,13 @@ function checkPassword(pw, stored) {
   const ref = Buffer.from(h, 'hex');
   return ref.length === test.length && crypto.timingSafeEqual(ref, test);
 }
+// «Pesca a faccia in su» era un'opzione del gioco: ora è di ogni mazzo.
+for (const g of db.games) {
+  if (!('faceUpDraw' in g)) continue;
+  if (g.faceUpDraw) for (const d of db.decks) if (d.gameId === g.id && !('faceUp' in d)) d.faceUp = true;
+  delete g.faceUpDraw;
+  store.save();
+}
 if (!db.settings.adminPasswordHash) {
   const pw = process.env.GDT_ADMIN_PASSWORD || crypto.randomBytes(9).toString('base64url');
   db.settings.adminPasswordHash = hashPassword(pw);
@@ -171,7 +178,6 @@ function gameFull(g) {
     materials: g.materials || [],
     materialsNote: g.materialsNote || '',
     showMaterials: g.showMaterials !== false,
-    faceUpDraw: !!g.faceUpDraw,
     sharedGrid: engine.gridConfig(g),
     decks: gameDecks(g.id),
     dice: gameDice(g.id),
@@ -258,13 +264,11 @@ function cleanGame(b, g = {}) {
   // Componenti necessari per giocare (materiale fisico non digitalizzato)
   if ('materials' in b) {
     out.materials = (Array.isArray(b.materials) ? b.materials : []).slice(0, 200).map((m) => ({
-      qty: str(m && m.qty, 30), text: str(m && m.text, 200), note: str(m && m.note, 300),
+      qty: str(m && m.qty, 30), text: str(m && m.text, 200), note: str(m && m.note, 300), pnp: !!(m && m.pnp),
     })).filter((m) => m.text);
   }
   if ('materialsNote' in b) out.materialsNote = str(b.materialsNote, 600);
   if ('showMaterials' in b) out.showMaterials = b.showMaterials !== false;
-  // Pesca a faccia in su: la carta non si gira, si ingrandisce; il retro si vede a comando
-  if ('faceUpDraw' in b) out.faceUpDraw = b.faceUpDraw === true || b.faceUpDraw === 'on' || b.faceUpDraw === 'true';
   // Griglia condivisa: modalità attivabile per singolo gioco
   if ('sharedGrid' in b && b.sharedGrid && typeof b.sharedGrid === 'object') {
     const x = b.sharedGrid;
@@ -618,6 +622,8 @@ crud('decks', 'd_', (b, d) => {
   if (!out.name) out.name = 'Mazzo';
   if ('description' in b) out.description = str(b.description, 500);
   if ('back' in b) out.back = url(b.back);
+  // Pesca a faccia in su: la carta non si gira, si ingrandisce; il retro si vede a comando
+  if ('faceUp' in b) out.faceUp = !!b.faceUp;
   if ('cards' in b) out.cards = cleanCards(b.cards, d.cards || []);
   if ('ratio' in b) out.ratio = ['portrait', 'landscape', 'square'].includes(b.ratio) ? b.ratio : 'portrait';
   // Proporzione larghezza/altezza misurata sulle immagini dei fronti (le carte prendono questa forma).

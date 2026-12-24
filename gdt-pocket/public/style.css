@@ -753,3 +753,7 @@ body.stage-on .toasts { bottom: auto; top: calc(env(safe-area-inset-top) + 62px)
 .bd-step .input { width: 54px; text-align: center; font-weight: 700; padding-left: 4px; padding-right: 4px; }
 .panel-h .btn.sm { white-space: nowrap; }
 @media (max-width: 420px) { .bd-thumb { display: none; } }
+
+/* Componenti già stampati (Print & Play) */
+.mat-check .pnp-tag { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: .2rem; padding: .15rem .5rem; border-radius: 999px; background: var(--teal); color: #1F1B33; font-size: .72rem; font-weight: 700; letter-spacing: .04em; }
+.mat-check .pnp-tag .ico { width: .9em; height: .9em; stroke-width: 3; }

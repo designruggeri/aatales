@@ -39,7 +39,7 @@
     const st = () => ctx.st();
     // «Pesca a faccia in su» (dal CMS): la carta pescata non si gira, si ingrandisce;
     // toccandola si gira sul retro (con conferma) e si rigira.
-    const faceUp = !!game.faceUpDraw;
+    const isFaceUp = (deckId) => !!(deckDefs[deckId] || {}).faceUp;
     const isOn = () => mq.matches && !listView && ctx.tab() === 'table';
 
     // ---------- Strumenti disponibili ----------
@@ -83,7 +83,7 @@
       return c && c.backImage ? `<img class="st-img ${cls}" src="${esc(c.backImage)}" alt="Retro di ${esc(c.name)}" draggable="false">` : back(deckId, cls);
     }
     const side = (c, deckId) => (c.flipped ? backOf(c.cardId, deckId) : face(c.cardId));
-    const canFlip = (c) => faceUp || !!(cards[c.cardId] && cards[c.cardId].backImage);
+    const canFlip = (c, deckId) => isFaceUp(deckId) || !!(cards[c.cardId] && cards[c.cardId].backImage);
     function focusCard(t) {
       const uid = focus[t.key];
       const c = uid && t.s.drawn.find((x) => x.uid === uid && !x.hidden);
@@ -103,6 +103,7 @@
     // ---------- Contenuto delle posizioni ----------
     function deckMain(t) {
       const s = t.s;
+      const faceUp = isFaceUp(s.deckId);
       const f = focusCard(t);
       const can = s.usable;
       const hint = f
@@ -119,7 +120,7 @@
           </div>
         </div>
         <div class="st-hint">${hint}</div>
-        <div class="st-cardacts">${f && can ? `${faceUp ? `<button class="btn sm primary" data-st="discardFocus">${icon('trash')} Scarta</button>` : ''}${!faceUp && canFlip(f) ? `<button class="btn sm" data-st="flipFocus">${icon('recycle')} ${f.flipped ? 'Rigira' : 'Gira'}</button>` : ''}<button class="btn sm" data-st="keep">${icon('chevronLeft')} ${faceUp ? 'In mano' : 'Tieni in mano'}</button><button class="btn sm" data-st="toTop">${icon('toTop')} Rimetti</button><button class="btn sm icon" data-st="rotate" aria-label="Ruota la carta" title="Ruota la carta">${icon('rotateCw')}</button><button class="btn sm icon" data-st="zoom" aria-label="Ingrandisci">${icon('search')}</button>` : f ? `<button class="btn sm icon" data-st="rotate" aria-label="Ruota la carta">${icon('rotateCw')}</button>` : ''}</div>`;
+        <div class="st-cardacts">${f && can ? `${faceUp ? `<button class="btn sm primary" data-st="discardFocus">${icon('trash')} Scarta</button>` : ''}${!faceUp && canFlip(f, s.deckId) ? `<button class="btn sm" data-st="flipFocus">${icon('recycle')} ${f.flipped ? 'Rigira' : 'Gira'}</button>` : ''}<button class="btn sm" data-st="keep">${icon('chevronLeft')} ${faceUp ? 'In mano' : 'Tieni in mano'}</button><button class="btn sm" data-st="toTop">${icon('toTop')} Rimetti</button><button class="btn sm icon" data-st="rotate" aria-label="Ruota la carta" title="Ruota la carta">${icon('rotateCw')}</button><button class="btn sm icon" data-st="zoom" aria-label="Ingrandisci">${icon('search')}</button>` : f ? `<button class="btn sm icon" data-st="rotate" aria-label="Ruota la carta">${icon('rotateCw')}</button>` : ''}</div>`;
     }
     function carousel(name, items, emptyHtml) {
       if (!items.length) return `<div class="st-area"><div class="st-slot">${emptyHtml}</div></div>`;
@@ -337,6 +338,7 @@
     }
     async function drawCard(t) {
       if (busy) return;
+      const faceUp = isFaceUp(t.s.deckId);
       if (focusCard(t)) {
         if (!faceUp) return discardFocus(t);
         delete focus[t.key]; // a faccia in su la carta precedente resta in mano

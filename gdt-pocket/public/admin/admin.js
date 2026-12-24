@@ -274,8 +274,6 @@
           <div class="field"><label class="f">Colore (senza copertina)</label><input type="color" name="color" value="${esc(g.color || '#3f3a6e')}"></div>
           <div class="field"><label class="f">Ordine in home</label><input class="input" type="number" name="order" value="${esc(g.order ?? 0)}"></div>
         </div>
-        <div class="field"><label class="check"><input type="checkbox" name="faceUpDraw" ${g.faceUpDraw ? 'checked' : ''}> <b>Pesca a faccia in su</b></label>
-          <div class="hint">Le carte pescate non si girano: compaiono subito a faccia in su, ingrandite in primo piano. Toccandole (con conferma) si girano per vedere il retro, poi si possono rigirare o scartare. Per dare a ogni carta il suo retro, nel mazzo carica insieme <code>12.png</code> e <code>12b.png</code>: vengono abbinati in automatico.</div></div>
         <div class="row"><button class="btn primary">${icon('check')} Salva</button><span class="grow"></span>
           <button type="button" class="btn" id="dup">Duplica gioco</button><button type="button" class="btn danger" id="del">Elimina gioco</button></div>
       </form></div></div>`;
@@ -302,7 +300,6 @@
       e.preventDefault();
       const body = Object.fromEntries(new FormData(f));
       body.cover = cover;
-      body.faceUpDraw = f.querySelector('[name=faceUpDraw]').checked;
       try { await api(`/api/admin/games/${g.id}`, { method: 'PUT', body }); dirty = false; toast('Gioco salvato', 'ok'); router(); } catch (err) { toast(err.message, 'err'); }
     };
     document.getElementById('del').onclick = async () => {
@@ -373,13 +370,14 @@
     const mark = () => { dirty = true; };
     const listEl = document.getElementById('matList');
     const render = (focusLast) => {
-      document.getElementById('matCount').textContent = `${items.length} ${items.length === 1 ? 'voce' : 'voci'}`;
+      const pnp = items.filter((m) => m.pnp).length;
+      document.getElementById('matCount').textContent = `${items.length} ${items.length === 1 ? 'voce' : 'voci'}${pnp ? ` · ${pnp} PnP pronti` : ''}`;
       document.querySelector('.mat-head').hidden = !items.length;
-      listEl.innerHTML = items.length ? items.map((m, i) => `<div class="mat-row" data-i="${i}">
+      listEl.innerHTML = items.length ? items.map((m, i) => `<div class="mat-row ${m.pnp ? 'is-pnp' : ''}" data-i="${i}">
           <input class="input sm" data-f="qty" value="${esc(m.qty || '')}" maxlength="30" placeholder="es. 4" aria-label="Quantità">
           <input class="input sm" data-f="text" value="${esc(m.text)}" maxlength="200" placeholder="Es. Pedine colorate" aria-label="Componente">
           <input class="input sm" data-f="note" value="${esc(m.note || '')}" maxlength="300" placeholder="Es. una per giocatore" aria-label="Dettaglio">
-          <div class="ctl"><button class="btn sm icon" data-m="-1" aria-label="Sposta su" title="Sposta su">${icon('chevronLeft')}</button><button class="btn sm icon" data-m="1" aria-label="Sposta giù" title="Sposta giù">${icon('chevronRight')}</button><button class="btn sm icon danger" data-del aria-label="Elimina" title="Elimina">${icon('trash')}</button></div>
+          <div class="ctl"><button class="btn sm pnp-btn ${m.pnp ? 'on' : ''}" data-pnp aria-pressed="${m.pnp ? 'true' : 'false'}" title="Print & Play: materiale già stampato e pronto">${m.pnp ? icon('check') : ''} PnP</button><button class="btn sm icon" data-m="-1" aria-label="Sposta su" title="Sposta su">${icon('chevronLeft')}</button><button class="btn sm icon" data-m="1" aria-label="Sposta giù" title="Sposta giù">${icon('chevronRight')}</button><button class="btn sm icon danger" data-del aria-label="Elimina" title="Elimina">${icon('trash')}</button></div>
         </div>`).join('') : `<div class="empty"><span class="big">${icon('box')}</span>Nessun componente. Aggiungi le voci una alla volta o incolla un elenco.</div>`;
       if (focusLast) { const r = listEl.querySelector('.mat-row:last-child [data-f="text"]'); if (r) r.focus(); }
     };
@@ -397,6 +395,7 @@
       if (!r) return;
       const i = Number(r.dataset.i);
       if (e.target.closest('[data-del]')) { items.splice(i, 1); mark(); render(); return; }
+      if (e.target.closest('[data-pnp]')) { items[i].pnp = !items[i].pnp; mark(); render(); return; }
       const mv = e.target.closest('[data-m]');
       if (mv) { const j = i + Number(mv.dataset.m); if (j >= 0 && j < items.length) { [items[i], items[j]] = [items[j], items[i]]; mark(); render(); } }
     });
@@ -428,7 +427,7 @@
     };
     document.getElementById('matSave').onclick = async () => {
       try {
-        const clean = items.map((m) => ({ qty: (m.qty || '').trim(), text: (m.text || '').trim(), note: (m.note || '').trim() })).filter((m) => m.text);
+        const clean = items.map((m) => ({ qty: (m.qty || '').trim(), text: (m.text || '').trim(), note: (m.note || '').trim(), pnp: !!m.pnp })).filter((m) => m.text);
         await api(`/api/admin/games/${g.id}`, { method: 'PUT', body: { materials: clean, materialsNote: document.getElementById('matNote').value, showMaterials: document.getElementById('matShow').checked } });
         dirty = false;
         toast('Elenco salvato', 'ok');
@@ -440,10 +439,23 @@
   // ---------- Mazzi ----------
   function decksSection(sec, g) {
     sec.innerHTML = `<div class="panel"><div class="panel-h"><h2>Mazzi di carte</h2><span class="spacer"></span><button class="btn primary" id="nd">${icon('plus')} Nuovo mazzo</button></div>
+      ${g.decks.length ? `<div class="panel-b small muted" style="padding-bottom:0"><b>Faccia in su</b>: la carta pescata non si gira, compare subito ingrandita; toccandola (con conferma) si gira sul retro, poi si può rigirare o scartare. Per dare a ogni carta il suo retro carica nel mazzo <code>12.png</code> e <code>12b.png</code> insieme.</div>` : ''}
       <div class="panel-b tight">${g.decks.length ? g.decks.map((d) => `<div class="list-row">
         <div class="thumb" style="${d.back ? `background-image:url('${esc(d.back)}')` : 'background:var(--navy-2)'}"></div>
-        <div class="grow"><a href="#/game/${esc(g.id)}/decks/${esc(d.id)}"><b>${esc(d.name)}</b></a><div class="small muted">${d.cards.length} carte diverse · ${d.cards.reduce((s, c) => s + (c.copies || 1), 0)} carte nel mazzo</div></div>
+        <div class="grow"><a href="#/game/${esc(g.id)}/decks/${esc(d.id)}"><b>${esc(d.name)}</b></a><div class="small muted">${d.cards.length} carte diverse · ${d.cards.reduce((s, c) => s + (c.copies || 1), 0)} carte nel mazzo${d.cards.some((c) => c.backImage) ? ` · ${d.cards.filter((c) => c.backImage).length} con retro proprio` : ''}</div></div>
+        <label class="check faceup-check" title="La carta pescata non si gira: compare ingrandita a faccia in su e si gira sul retro a comando"><input type="checkbox" data-faceup="${esc(d.id)}" ${d.faceUp ? 'checked' : ''}> Faccia in su</label>
         <a class="btn sm" href="#/game/${esc(g.id)}/decks/${esc(d.id)}">${icon('pencil')} Modifica</a></div>`).join('') : `<div class="empty"><span class="big">${icon('cards')}</span>Nessun mazzo. Creane uno e carica le immagini delle carte.</div>`}</div></div>`;
+    // «Faccia in su» si salva subito, mazzo per mazzo.
+    sec.querySelectorAll('[data-faceup]').forEach((cb) => {
+      cb.onchange = async () => {
+        try {
+          await api(`/api/admin/decks/${cb.dataset.faceup}`, { method: 'PUT', body: { faceUp: cb.checked } });
+          const d = g.decks.find((x) => x.id === cb.dataset.faceup);
+          if (d) d.faceUp = cb.checked;
+          toast(cb.checked ? `“${d.name}”: si pesca a faccia in su` : `“${d.name}”: si pesca girando la carta`, 'ok');
+        } catch (e) { cb.checked = !cb.checked; toast(e.message, 'err'); }
+      };
+    });
     document.getElementById('nd').onclick = async () => {
       const d = await api('/api/admin/decks', { method: 'POST', body: { gameId: g.id, name: `Mazzo ${g.decks.length + 1}` } });
       location.hash = `#/game/${g.id}/decks/${d.id}`;
